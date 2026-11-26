@@ -23,12 +23,12 @@
     return d <= 0 ? 'idag' : d === 1 ? 'igår' : `${d} dagar sedan`;
   };
   const gameUrl = new URL('./', location.href).href;
-  // Fokusval: ett eller flera tal (högst sex) bland plus 1–20, minus 1–20 och dubblor 1–10
+  // Fokusval: ett eller flera tal (högst sex) bland plus 1–20, minus 1–20, dubblor 1–10 och gångertabellerna 1–10
   const MAX_FOCUS = 6;
-  const FOCUS_GROUPS = [['p', 'Talkamrater till', 20], ['m', 'Minus från', 20], ['d', 'Dubblor upp till', 10]];
+  const FOCUS_GROUPS = [['p', 'Talkamrater till', 20], ['m', 'Minus från', 20], ['d', 'Dubblor upp till', 10], ['g', 'Gångertabellen', 10]];
   const focusList = f => String(f || '').split(',').map(x => x.trim()).filter(Boolean);
-  const focusShort = f => `${{ p: '+', m: '−', d: '2×' }[f[0]]}${f.slice(1)}`;
-  const focusName = f => `${{ p: 'Talkamrater till', m: 'Minus från', d: 'Dubblor upp till' }[f[0]]} ${f.slice(1)}`;
+  const focusShort = f => `${{ p: '+', m: '−', d: '2×', g: '×' }[f[0]]}${f.slice(1)}`;
+  const focusName = f => (f[0] === 'g' ? `${f.slice(1)}:ans tabell` : `${{ p: 'Talkamrater till', m: 'Minus från', d: 'Dubblor upp till' }[f[0]]} ${f.slice(1)}`);
   // En knapp som visar valet, och en ruta med alla tal att bocka i
   function focusPicker(current, noneLabel, onSave) {
     const box = document.createElement('details');
@@ -77,7 +77,7 @@
 <\/script>`;
 
   // Kunskapsväggen: hur många elever som kan varje tal (pärlorna har försvunnit)
-  const WALL = [['p', 'Plus', 20], ['m', 'Minus', 20], ['d', 'Dubblor', 10]];
+  const WALL = [['p', 'Plus', 20], ['m', 'Minus', 20], ['d', 'Dubblor', 10], ['g', 'Gånger', 10]];
   const wallHTML = c => {
     const n = c.players.length || 1;
     const rows = WALL.filter(([k]) => Object.keys(c.wall).some(x => x[0] === k)).map(([k, label, max]) =>

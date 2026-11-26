@@ -26,7 +26,7 @@ Startsidan har en meny längst ner med fyra flikar. Överst hälsar alltid **tal
 | Flik | Innehåll |
 |---|---|
 | 🏠 **Hem** | Titeln, nyheter, listan **Idag** (lärarens fokus alltid överst, nästa steg på vägen, Plutts önskan, kompisutmaning och obesvarade inbjudningar, Kom ihåg-prov, kluriga, klassens uppdrag, klasskampen, dubbletter, och ett tips om dagen om något man inte provat, t.ex. att utmana en kompis eller tallinjen), Plutts önskan som ett eget kort (Plutt med en pratbubbla och godsaken), dagens utmaning och Plutt i litet format. |
-| ✏️ **Träna** | Plus, minus och dubblor: vägen till expert (kortet visar tydligt vilket räknesätt den gäller), kluriga, fri träning med alla tal och hur många stjärnor av max man har, fler utmaningar och spela två. |
+| ✏️ **Träna** | Plus, minus, dubblor och gånger: vägen till expert (kortet visar tydligt vilket räknesätt den gäller), kluriga, fri träning med alla tal och hur många stjärnor av max man har, fler utmaningar och spela två. |
 | Plutt (mini-Plutt som ikon) | Husdjuret och dess önskan, korgen med jordgubbar, garderoben med alla plagg (pris, låst eller ägt) och klistermärken per nivå. |
 | 👥 **Klassen** | Hela klassidan: veckans uppdrag med ditt bidrag, kompisutmaning, klasskamp, händer i klassen (heja), alla i klassen, Klassplutten och stjärnburken. Kunskapsväggen och Byt figur fälls ut. Utan klass: gå med i en klass. |
 
@@ -37,13 +37,16 @@ Startsidan har en meny längst ner med fyra flikar. Överst hälsar alltid **tal
 | **Plus** (talkamrater) | `6 + ? = 8` | Kompisbyn, Tiokamratskogen, Bubbelsjön, Tjugotoppen → Expertprovet 🎓 |
 | **Minus** | `8 − 6 = ?`, `8 − ? = 2` | Svampbyn, Igelkottsskogen, Grottsjön, Isberget → Minusprovet 🧙 |
 | **Dubblor** | `6 + 6 = ?`, `? + ? = 12`, hälften av 12 | Dubbeldalen, Spegelslottet → Dubbelprovet 👯 |
+| **Gånger** (tabellerna 1–10) | `4 · 7 = ?`, `7 · 4 = ?`, `? · 7 = 28`, hoppa `7, 14, ?, 28` | Hoppängen, Klöverskogen, Spindelberget → Tabellprovet 🧮 |
 
 - **Fri träning** går igenom **alla** kamrater på nivån, t.ex. talet 8 ger 0 + 8 … 8 + 0. Pärlorna hjälper till.
   - Minus visar borttagna pärlor med kryss, och fel svar förklaras med plus ("Kolla med plus: 5 + 2 = 7, inte 8").
+  - Gånger visar pärlorna som grupper, en rad per grupp i varannan färg. `7 · 4` blir sju grupper med fyra, alltså samma pärlor åt andra hållet som `4 · 7`. Behövs mer hjälp står det efter varje grupp hur många det blir hittills (7, 14, 21 …). Varje tabell har ett eget **knep** som förklarar fel svar med talen i uppgiften, t.ex. 9:an som "10:an minus en" och 4:an som "dubbla två gånger". Felsvaren är grannarna i tabellen, en grupp för mycket eller för lite.
+  - **Tabellrutan** 🧮 (överst på gångervägen): hela tabellen 10 · 10. När Kunna är klart i en tabell tänds både dess rad och dess kolumn, för 3 · 7 är samma som 7 · 3. På varje tabells sida står **vändknepet**, t.ex. "Du kan redan 6 av 10 i 7:ans tabell … Nya för dig: 7 · 7, 8 · 7, 9 · 7, 10 · 7".
   - *Bubbelpoppen* (plus) har alla par, och stora tal kommer i flera vågor.
 - **Pärlorna anpassar sig**: den som svarar rätt många gånger i rad får svagare pärlor och sedan inga alls. Det gäller för hela spelet, inte bara ett tal, så hjälpen nollställs inte när man byter uppgift. Vid fel kommer pärlorna tillbaka.
 - **Vägen till expert**:
-  - Varje tal har tre moment: **Lära** (hitta kamraten med pärlor, minst ★★), **Öva** (bubbelpoppen i plus, minus åt båda hållen, halvor i dubblor) och **Kunna** (ett kort talprov utan pärlor). Kan eleven redan talet hoppas Lära över.
+  - Varje tal har tre moment: **Lära** (hitta kamraten med pärlor, minst ★★), **Öva** (bubbelpoppen i plus, minus åt båda hållen, halvor i dubblor, hoppa i tabellen och "hur många grupper?" i gånger) och **Kunna** (ett kort talprov utan pärlor). Kan eleven redan talet hoppas Lära över.
   - Efter vartannat tal kommer en **repetition** med blandade frågor från talen man lärt sig.
   - Varje område avslutas med ett **prov** utan pärlor, med ett svar per fråga och en medalj för den som klarar det. Provet öppnas först när allt i området är klart.
   - En vecka efter ett prov dyker ett frivilligt **Kom ihåg-prov** upp. Klarar man det börjar medaljen glänsa ✨. Det stoppar aldrig vägen.

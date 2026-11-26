@@ -12,6 +12,7 @@
   const genitive = n => (/[sxz]$/i.test(n) ? n : n + 's');
   const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const MINUS = '−';
+  const TIMES = '·'; // multiplikationstecknet som i skolan
 
   /* ================= Innehåll ================= */
   // Klistermärken: [emoji, namn, sällsynthet]. Ordningen får inte ändras (index = id "s0", "s1" …
@@ -147,11 +148,27 @@
       final: { id: 'dexpert', name: 'Dubbelprovet', lo: 1, hi: 10, count: 15, pass: 13 },
       medals: { 't-dz1': ['🧦', 'Strumpmedaljen'], 't-dz2': ['🏰', 'Slottsmedaljen'], dexpert: ['👯', 'Dubbelmästaren'] },
       expertTitle: 'Dubbelexpert', diploma: 'kan alla dubblor och halvor upp till 20 och har klarat Dubbelprovet.'
+    },
+    // Gångertabellen 1–10. Talet n är tabellen, a är hur många grupper: a · n
+    ganger: {
+      id: 'ganger', tab: 'Gånger', name: 'Gånger', prefix: 'g', levels: range(1, 10),
+      level: n => `${n}:ans tabell`,
+      mixes: [{ label: 'Tabell 1–5', lo: 1, hi: 5, key: 'gmix5' }, { label: 'Tabell 1–10', lo: 1, hi: 10, key: 'gmix10' }],
+      zones: [
+        { id: 'gz1', name: 'Hoppängen', from: 1, to: 3, test: { count: 10, pass: 8 } },
+        { id: 'gz2', name: 'Klöverskogen', from: 4, to: 6, test: { count: 12, pass: 10 },
+          challenge: { id: 'gc1', name: 'Tabellblixten 1–6', lo: 1, hi: 6, secs: 60, goal: 10 } },
+        { id: 'gz3', name: 'Spindelberget', from: 7, to: 10, test: { count: 12, pass: 10 },
+          challenge: { id: 'gc2', name: 'Gångerblixten 1–10', lo: 1, hi: 10, secs: 60, goal: 8 } }
+      ],
+      final: { id: 'gexpert', name: 'Tabellprovet', lo: 1, hi: 10, count: 20, pass: 18 },
+      medals: { 't-gz1': ['🐸', 'Grodmedaljen'], 't-gz2': ['🍀', 'Klövermedaljen'], 't-gz3': ['🕷️', 'Spindelmedaljen'], gexpert: ['🧮', 'Tabellmästaren'] },
+      expertTitle: 'Gångerexpert', diploma: 'kan hela gångertabellen upp till 10 · 10 och har klarat Tabellprovet.'
     }
   };
   const WORLD_IDS = Object.keys(WORLDS);
   const ALL_MEDALS = Object.assign({}, ...WORLD_IDS.map(w => WORLDS[w].medals));
-  const EXPERT_ICON = { plus: '🎓', minus: '🧙', dubbel: '👯' };
+  const EXPERT_ICON = { plus: '🎓', minus: '🧙', dubbel: '👯', ganger: '🧮' };
 
   /* ================= Lagring ================= */
   // Testläget (/test/) har en egen server-databas och egna nycklar här, så att
@@ -435,6 +452,7 @@
   /* ================= Ändringslogg ================= */
   // Det nyaste först. Höj APP_VERSION och lägg till en rad när något ändras i spelet.
   const CHANGELOG = [
+    ['1.22', '26 nov 2026', ['Nytt räknesätt: gånger! Lär dig tabellerna 1 till 10 med pärlgrupper på en egen väg till expert, med Hoppängen, Klöverskogen, Spindelberget och Tabellprovet.', 'Öva genom att hoppa i tabellen (7, 14, ?, 28) och räkna ut hur många grupper som behövs.', 'Varje tabell har ett knep, till exempel att 9:an är 10:an minus en.', 'Tabellrutan tänds när du kan en tabell, och vändknepet visar hur mycket du redan kan: 3 · 7 är samma som 7 · 3!', 'Läraren kan välja en gångertabell som fokus.']],
     ['1.21', '9 okt 2026', ['Slangbellan visar en streckad bana så att man ser var Plutt landar, och den går att skjuta igen efter en miss.', 'I Fånga talet väntar talen en stund innan de börjar falla.', 'Kasta prick har små burkpyramider som rasar när man träffar rätt.', 'Instruktionen står under spelet i stället för inne i det.']],
     ['1.20', '9 okt 2026', ['Riktiga spel med Plutt: spänn slangbellan och flyg till rätt moln, flytta Plutt och fånga rätt tal, dra bollen bakåt och träffa rätt burk.', 'Låsta spel visar nivån och hur många stjärnor som är kvar.', 'Plutts önskan har ett eget kort på Hem.', 'I testläget är alla spel upplåsta.']],
     ['1.19', '8 okt 2026', ['Nya övningar under Fler utmaningar: Räknesagor (som läses upp), Saknas-talet och Pengar.', 'Spela med Plutt: Plutt flyger, Kasta prick och Studsboll. De låses upp när du når nivå 3, 4 och 5, och frågorna kommer från tal du redan kan.', 'Lärarkonton: varje lärare har en egen nyckel och ser sina klasser.']],
@@ -473,7 +491,7 @@
   const DEMO_TESTS = [
     ['Kompisutmaning', [['invite', '📩 Alva bjuder in dig'], ['sent', '⏳ Du väntar på svar från Sam'], ['active', '🤝 Pågående utmaning'],
       ['almost', '🏁 Nästan klar (spela en runda)'], ['mateplays', '🦄 Alva spelar en runda']]],
-    ['Läraren', [['focus', '✏️ Träna på talkamraterna till 7'], ['focusminus', '✏️ Träna på minus från 10'], ['focusmany', '✏️ Tre fokus på en gång'], ['nofocus', '🧽 Inget fokus']]],
+    ['Läraren', [['focus', '✏️ Träna på talkamraterna till 7'], ['focusminus', '✏️ Träna på minus från 10'], ['focusmany', '✏️ Tre fokus på en gång'], ['focusganger', '✏️ Träna på 3:ans tabell'], ['nofocus', '🧽 Inget fokus']]],
     ['Spelen', [['games', '🎮 Spela med Plutt (alla upplåsta)']]],
     ['Klassen', [['contest', '🏔️ Klassens berg nästan på 75 %'], ['gift', '🎁 Hemlig present till Plutt'], ['cheer', '👏 Kompisar hejar på dig']]]
   ];
@@ -1017,6 +1035,9 @@
     answers: { make: () => ({ need: pick([10, 12, 15]) }), text: w => `Svara rätt på ${w.need} frågor`, go: () => inWorld('plus', () => startMix(1))() },
     minus: { make: () => ({ need: pick([6, 8]) }), text: w => `Svara rätt på ${w.need} minusfrågor`, go: () => inWorld('minus', () => startMix(0))() },
     dubbel: { make: () => ({ need: pick([5, 6]) }), text: w => `Svara rätt på ${w.need} dubbelfrågor`, go: () => inWorld('dubbel', () => startMix(1))() },
+    // Gånger bara för den som har börjat med gångertabellen
+    ganger: { make: () => ({ need: pick([5, 6, 8]) }), ok: () => Object.keys(save.best).some(k => /^g\d/.test(k)), text: w => `Svara rätt på ${w.need} gångerfrågor`,
+      go: () => inWorld('ganger', () => startMix(save.best['g6:find'] ? 1 : 0))() },
     bubbles: { make: () => ({ n: rnd(6, 14) }), text: w => `Poppa alla bubbelpar som blir ${w.n}`, go: w => inWorld('plus', () => startBubbles(w.n))() },
     number: { make: () => ({ n: rnd(5, 18) }), text: w => `Klara talet ${w.n} med minst två stjärnor`, go: w => inWorld('plus', () => startFindLevel('plus', w.n))() },
     streak: { make: () => ({}), text: () => 'Få 5 rätt i rad', go: () => inWorld('plus', () => startMix(1))() },
@@ -1050,6 +1071,7 @@
       case 'answers': hit = ev.kind === 'answer'; break;
       case 'minus': hit = ev.kind === 'answer' && ev.w === 'minus'; break;
       case 'dubbel': hit = ev.kind === 'answer' && ev.w === 'dubbel'; break;
+      case 'ganger': hit = ev.kind === 'answer' && ev.w === 'ganger'; break;
       case 'streak': hit = ev.kind === 'answer' && ev.streak >= 5; break;
       case 'bubbles': hit = ev.kind === 'round' && ev.game === 'bubbles' && ev.n === w.n; break;
       case 'number': hit = ev.kind === 'round' && ev.game === 'find' && ev.kindOf === 'train' && ev.world === 'plus' && ev.n === w.n && ev.stars >= 2; break;
@@ -1267,7 +1289,20 @@
   }
 
   /* ================= Frågor per värld ================= */
+  // Gånger: form 0 = a · n, 1 = n · a (vänt), 2 = ? · n = produkten, 3 = hoppa i tabellen
+  function prepTimes(q) {
+    if (q.form == null || !q.fixed) { const r = Math.random(); q.form = r < 0.45 ? 0 : r < 0.8 ? 1 : 2; }
+    q.ans = q.form === 2 ? q.a : q.a * q.n;
+    q.max = q.form === 2 ? 10 : 10 * q.n + q.n;
+    if (q.form === 3 && q.from == null) {
+      // Fyra tal i rad där det som fattas aldrig står först, utom när det är 1 · n
+      q.from = Math.max(1, Math.min(q.a - rnd(1, 3), 7));
+      if (q.a < q.from) q.from = q.a;
+    }
+    return q;
+  }
   function prepQ(q) {
+    if (q.w === 'ganger') return prepTimes(q);
     if (q.form != null && q.fixed) {
       if (q.w === 'minus') { q.ans = q.form === 0 ? q.n - q.a : q.a; q.max = q.n; }
       else if (q.w === 'dubbel') { q.ans = q.form === 0 ? 2 * q.n : q.n; q.max = q.form === 0 ? Math.max(12, 2 * q.n + 3) : Math.max(6, q.n + 3); }
@@ -1283,6 +1318,8 @@
   // De svårare paren kommer i båda ordningarna, t.ex. 3+5 och 5+3.
   const easyPair = (n, a) => Math.min(a, n - a) <= 1;
   function allQs(w, n) {
+    // Hela tabellen, 1 · n till 10 · n, i blandad ordning
+    if (w === 'ganger') return shuffle(range(1, 10).map(a => ({ w, n, a })));
     if (w === 'dubbel') {
       let qs = range(1, n).map(L => ({ w, n: L, a: L }));
       while (qs.length < 4) qs = qs.concat(range(1, n).map(L => ({ w, n: L, a: L })));
@@ -1311,6 +1348,8 @@
     const span = hi - Math.max(1, lo);
     const n = Math.max(1, lo) + Math.floor(Math.sqrt(Math.random()) * (span + 1));
     if (w === 'dubbel') return { w, n, a: n };
+    // Gånger: oftast 2–9 grupper, mer sällan de lätta 1 och 10
+    if (w === 'ganger') return { w, n, a: Math.random() < 0.85 ? rnd(2, 9) : pick([1, 10]) };
     const a = n >= 4 && Math.random() < 0.85 ? rnd(2, n - 2) : rnd(0, n);
     return { w, n, a };
   }
@@ -1328,13 +1367,14 @@
   }
   function trickyKey(q) {
     if (q.w === 'dubbel') return `d${q.n}:${q.n}`;
+    if (q.w === 'ganger') return `g${q.n}:${q.a}`;
     return `${q.w === 'minus' ? 'm' : ''}${q.n}:${Math.min(q.a, q.n - q.a)}`;
   }
   function qFromKey(k) {
-    const m = /^([md]?)(\d+):(\d+)$/.exec(k); if (!m) return null;
-    const w = m[1] === 'm' ? 'minus' : m[1] === 'd' ? 'dubbel' : 'plus';
+    const m = /^([mdg]?)(\d+):(\d+)$/.exec(k); if (!m) return null;
+    const w = m[1] === 'm' ? 'minus' : m[1] === 'd' ? 'dubbel' : m[1] === 'g' ? 'ganger' : 'plus';
     const n = +m[2], a = +m[3];
-    return { w, n, a: w === 'dubbel' ? n : Math.random() < 0.5 ? a : n - a };
+    return { w, n, a: w === 'dubbel' ? n : w === 'ganger' ? a : Math.random() < 0.5 ? a : n - a };
   }
   // Färdighet per tal och värld (0–10), plus en total färdighet "g" för hela
   // spelet. Pärlorna styrs av den högsta av dem, så att de inte kommer tillbaka
@@ -1369,6 +1409,14 @@
   function equationHTML(q, filled) {
     const A = `<span class="a">${q.a}</span>`, N = v => `<span class="total">${v}</span>`;
     const op = s => `<span class="op">${s}</span>`;
+    if (q.w === 'ganger') {
+      const n = `<span class="a">${q.n}</span>`, P = q.a * q.n;
+      if (q.form === 0) return `${A}${op(TIMES)}${n}${op('=')}${gapHTML(P, filled)}`;
+      if (q.form === 1) return `${n}${op(TIMES)}${A}${op('=')}${gapHTML(P, filled)}`;
+      if (q.form === 2) return `${gapHTML(q.a, filled)}${op(TIMES)}${n}${op('=')}${N(P)}`;
+      const terms = range(q.from, q.from + 3).map(k => (k === q.a ? gapHTML(k * q.n, filled) : `<span class="a">${k * q.n}</span>`));
+      return `<span class="seq">${terms.join('<span class="op">,</span>')}</span>`;
+    }
     if (q.w === 'plus') {
       const g = gapHTML(q.n - q.a, filled);
       return [`${A}${op('+')}${g}${op('=')}${N(q.n)}`, `${g}${op('+')}${A}${op('=')}${N(q.n)}`, `${N(q.n)}${op('=')}${A}${op('+')}${g}`][q.form];
@@ -1385,6 +1433,17 @@
   // Pärlorna: rader med sorter (ka = blå, kb = orange, empty = tom ring, gone = borttagen)
   function beadRows(q, filled, hint) {
     const rep = (k, n) => Array(Math.max(0, n)).fill(k);
+    if (q.w === 'ganger') {
+      // En rad per grupp, varannan grupp blå och orange så att grupperna syns.
+      // Vänt (n · a) blir n grupper med a i varje: samma antal pärlor!
+      const [groups, size] = q.form === 1 ? [q.n, q.a] : [q.a, q.n];
+      const color = i => (i % 2 ? 'kb' : 'ka');
+      if (q.form === 3) {
+        const rows = range(1, q.a).map((_, i) => rep(i === q.a - 1 && !filled ? 'empty' : color(i), size));
+        return { rows, number: hint ? 'skip' : '', groups: true };
+      }
+      return { rows: range(1, groups).map((_, i) => rep(color(i), size)), number: hint ? 'skip' : '', groups: true };
+    }
     if (q.w === 'plus') {
       const known = rep('ka', q.a), miss = rep(filled ? 'kb' : 'empty', q.n - q.a);
       return { rows: [q.form === 1 ? [...miss, ...known] : [...known, ...miss]], number: 'empty' };
@@ -1405,9 +1464,11 @@
     if (q.mode !== 'none') renderBeads(q, filled, hint);
   }
   function renderBeads(q, filled, hint) {
-    const { rows, number } = beadRows(q, filled, hint);
+    const { rows, number, groups } = beadRows(q, filled, hint);
     const wrap = $('#beads'); wrap.innerHTML = '';
-    let count = 0, popDelay = 0;
+    wrap.classList.toggle('groups', !!groups);
+    wrap.classList.toggle('dense', !!groups && rows.length > 6);
+    let count = 0, popDelay = 0, sum = 0;
     for (const row of rows) {
       for (let r = 0; r < Math.ceil(row.length / 10); r++) {
         const line = document.createElement('div'); line.className = 'beadrow';
@@ -1424,16 +1485,49 @@
           }
           if (five.childElementCount) line.appendChild(five);
         }
+        // Hoppa i tabellen: efter varje grupp står hur många det är hittills
+        if (number === 'skip') { sum += row.length; line.insertAdjacentHTML('beforeend', `<b class="rowsum">${sum}</b>`); }
         wrap.appendChild(line);
       }
     }
   }
+  // Ett knep för varje tabell, med talen från uppgiften
+  function timesTip(n, a) {
+    const P = a * n, T = TIMES;
+    switch (n) {
+      case 1: return `1:ans tabell är lätt: ${a} ${T} 1 är bara ${a}.`;
+      case 2: return `2:ans tabell är dubblorna! ${a} ${T} 2 = ${a} + ${a} = ${P}.`;
+      case 3: return `Ta dubbelt och en grupp till: ${a} + ${a} + ${a} = ${P}.`;
+      case 4: return `Dubbla två gånger: ${a} → ${2 * a} → ${P}.`;
+      case 5: return `Hälften av 10:an: ${a} ${T} 10 = ${10 * a}, och hälften är ${P}.`;
+      case 6: return `Dubbla 3:an: ${a} ${T} 3 = ${3 * a}, och dubbelt är ${P}.`;
+      case 7: return `5:an plus 2:an: ${a} ${T} 5 = ${5 * a} och ${a} ${T} 2 = ${2 * a}. Tillsammans ${P}.`;
+      case 8: return `Dubbla tre gånger: ${a} → ${2 * a} → ${4 * a} → ${P}.`;
+      case 9: return `10:an minus en: ${a} ${T} 10 = ${10 * a}, ta bort ${a} så blir det ${P}.`;
+      default: return `Lägg till en nolla: ${a} ${T} 10 = ${P}.`;
+    }
+  }
+  const TIMES_TIP_SHORT = { 1: 'Gånger 1 blir samma tal', 2: 'Dubblorna', 3: 'Dubbelt och en till', 4: 'Dubbla två gånger', 5: 'Hälften av 10:an',
+    6: 'Dubbla 3:an', 7: '5:an plus 2:an', 8: 'Dubbla tre gånger', 9: '10:an minus en', 10: 'Lägg till en nolla' };
   function explainRight(q) {
+    if (q.w === 'ganger') {
+      const P = q.a * q.n;
+      if (q.form === 3) return `Hoppen är ${q.n} stora: ${range(1, q.a).map(k => k * q.n).join(', ')}.`;
+      if (q.a === q.n) return `${q.n} ${TIMES} ${q.n} = ${P}. Ett kvadrattal, pärlorna blir en fyrkant!`;
+      // Vändknepet: samma pärlor åt andra hållet
+      return pick([`${q.a} ${TIMES} ${q.n} = ${P}, och vänt blir det samma: ${q.n} ${TIMES} ${q.a} = ${P}! 🔄`,
+        `<span class="a">${q.a}</span> ${q.a === 1 ? 'grupp' : 'grupper'} med <span class="b">${q.n}</span> i varje blir ${P}.`, `${timesTip(q.n, q.a)}`]);
+    }
     if (q.w === 'plus') return `<span class="a">${q.a}</span> och <span class="b">${q.n - q.a}</span> är talkamrater till ${q.n}!`;
     if (q.w === 'minus') return `${q.n} ${MINUS} ${q.a} = ${q.n - q.a}, för <span class="a">${q.a}</span> och <span class="b">${q.n - q.a}</span> är talkamrater till ${q.n}!`;
     return `${q.n} + ${q.n} = ${2 * q.n}. Dubbelt så många!`;
   }
   function explainWrong(q, v) {
+    if (q.w === 'ganger') {
+      if (q.form === 2) return `${v} ${TIMES} ${q.n} = ${v * q.n}. Det ska bli ${q.a * q.n}, så det behövs ${v * q.n < q.a * q.n ? 'fler' : 'färre'} grupper.`;
+      if (q.form === 3) return `Hoppa ${q.n} i taget. Vad kommer efter ${(q.a - 1) * q.n}?`;
+      return timesTip(q.n, q.a);
+    }
     if (q.w === 'plus') { const s = q.a + v; return `${q.a} + ${v} = ${s}. Det ska bli ${q.n}, så ${s < q.n ? 'det behövs fler' : 'det blev för många'}.`; }
     if (q.w === 'minus') {
       if (q.form === 0) return `Kolla med plus: ${v} + ${q.a} = ${v + q.a}, inte ${q.n}.`;
@@ -1443,6 +1537,13 @@
     return `${v} + ${v} = ${2 * v}, inte ${2 * q.n}.`;
   }
   function promptFor(q, first) {
+    if (q.w === 'ganger') {
+      if (first && q.form !== 3) return `Nu kör vi ${q.n}:ans tabell! Knepet: ${TIMES_TIP_SHORT[q.n].toLowerCase()}.`;
+      return [`${q.a === 1 ? '1 grupp' : `${q.a} grupper`} med ${q.n} i varje. Hur många blir det?`,
+        pick([`${q.n} gånger ${q.a}. Vänd på det om det blir lättare!`, `${q.n === 1 ? '1 grupp' : `${q.n} grupper`} med ${q.a} i varje. Hur många?`]),
+        `Hur många ${q.n}:or behövs för att det ska bli ${q.a * q.n}?`,
+        `Hoppa ${q.n} i taget. Vilket tal fattas?`][q.form];
+    }
     if (q.w === 'plus') return first ? `Vem är kompis med ${q.a} så att de blir ${q.n} tillsammans?`
       : pick([`Vilket tal fattas?`, `Hur många ringar är tomma?`, `${q.a} och vem blir ${q.n}?`, `Nästa! Hitta kompisen till ${q.a}.`]);
     if (q.w === 'minus') return q.form === 0 ? `Du har ${q.n}. ${q.a} försvinner. Hur många är kvar?` : `${q.n} minus vad blir ${q.n - q.a}?`;
@@ -1452,8 +1553,12 @@
     const want = Math.min(4, q.max + 1);
     const b = q.ans;
     const set = new Set([b]);
-    for (const c of shuffle([b - 1, b + 1, b - 2, b + 2, b + 3, b - 3])) { if (set.size >= want) break; if (c >= 0 && c <= q.max) set.add(c); }
-    while (set.size < want) set.add(rnd(0, q.max));
+    // Gånger: grannarna i tabellen (en grupp för mycket eller lite) och nästan-svar
+    // (bara en av dem säkert, annars blir rätt svar alltid det i mitten)
+    const nb = shuffle([b + q.n, b - q.n]);
+    const near = q.w === 'ganger' && q.form !== 2 ? [nb[0], ...shuffle([nb[1], b + 1, b - 1, b + 2, b - 2, (q.a + 1) * (q.n - 1), b + 10])] : [];
+    for (const c of [...near, ...shuffle([b - 1, b + 1, b - 2, b + 2, b + 3, b - 3])]) { if (set.size >= want) break; if (c >= (q.w === 'ganger' ? 1 : 0) && c <= q.max) set.add(c); }
+    while (set.size < want) set.add(rnd(q.w === 'ganger' ? 1 : 0, q.max));
     return shuffle([...set]);
   }
   function renderAnswers(container, q, onPick) {
@@ -1488,9 +1593,14 @@
       { id: 'learn', label: 'Lära', icon: '📿', text: n => `Dubblorna upp till ${n} med pärlorna. Minst ★★.` },
       { id: 'practice', label: 'Öva', icon: '✂️', text: () => 'Halvor: dela talet i två lika delar. Minst ★★.' },
       { id: 'master', label: 'Kunna', icon: '🎯', text: () => 'Ett kort prov utan pärlor.' }
+    ],
+    ganger: [
+      { id: 'learn', label: 'Lära', icon: '📿', text: n => `Hela ${n}:ans tabell med pärlgrupper. Minst ★★.` },
+      { id: 'practice', label: 'Öva', icon: '🐸', text: n => `Hoppa i ${n}:ans tabell och hitta talen som fattas. Minst ★★.` },
+      { id: 'master', label: 'Kunna', icon: '🎯', text: () => 'Ett kort tabellprov utan pärlor.' }
     ]
   };
-  const practiceKey = (wid, n) => (wid === 'plus' ? `${n}:bubbles` : wid === 'minus' ? `m${n}:both` : `d${n}:half`);
+  const practiceKey = (wid, n) => (wid === 'plus' ? `${n}:bubbles` : wid === 'minus' ? `m${n}:both` : wid === 'ganger' ? `g${n}:hop` : `d${n}:half`);
   const masterId = (wid, n) => `k-${WORLDS[wid].prefix}n${n}`;
   function momentsFor(wid, n, zonePassed) {
     const p = WORLDS[wid].prefix;
@@ -1506,6 +1616,7 @@
   // Talprovet: kort, utan pärlor, ett fel får man göra
   function numTestCfg(wid, n) {
     if (wid === 'dubbel') { const count = n <= 2 ? 4 : 6; return { lo: 1, hi: n, count, pass: count - 1 }; }
+    if (wid === 'ganger') return { lo: n, hi: n, count: 8, pass: 7 };
     const count = n <= 3 ? 5 : 8;
     return { lo: n, hi: n, count, pass: count - 1 };
   }
@@ -1537,7 +1648,7 @@
   const stationById = id => WORLD_IDS.flatMap(stations).find(s => s.id === id);
   // "På tid!": låses upp för ett tal när Lära och Öva har ★★★, talprovet är klart
   // och det inte finns några kluriga uppgifter kvar för talet
-  const TIMED_GOAL = { plus: 12, minus: 10, dubbel: 10 };
+  const TIMED_GOAL = { plus: 12, minus: 10, dubbel: 10, ganger: 10 };
   function timedFor(s) {
     const w = WORLDS[s.world], key = `${s.world[0]}${s.n}`;
     const notThree = s.moments.filter(m => m.id !== 'master' && (m.stars || 0) < 3);
@@ -1594,11 +1705,39 @@
     : s.kind === 'challenge' ? (s.done ? '✓' : s.open ? '⏱️' : '🔒')
     : (s.done ? EXPERT_ICON[s.world] : s.open ? '🏆' : '🔒'));
 
+  // Tabellrutan: hela gångertabellen, 10 · 10 rutor. Klarar man Kunna i en tabell tänds
+  // både dess rad och dess kolumn, för 3 · 7 är samma som 7 · 3 (vändknepet).
+  function timesKnown() {
+    return new Set(stations('ganger').filter(s => s.kind === 'number' && s.moments.find(m => m.id === 'master').done).map(s => s.n));
+  }
+  const timesLit = (known, r, c) => known.has(r) || known.has(c);
+  function timesGridHTML(known, mark) {
+    let lit = 0, cells = '';
+    for (let r = 1; r <= 10; r++) for (let c = 1; c <= 10; c++) {
+      const on = timesLit(known, r, c); if (on) lit++;
+      const row = mark && (r === mark || c === mark);
+      cells += `<i class="${on ? 'on' : ''}${row ? ' mark' : ''}${r === c ? ' sq' : ''}" title="${c} ${TIMES} ${r} = ${r * c}">${on ? r * c : ''}</i>`;
+    }
+    return { lit, html: `<div class="tgrid" role="img" aria-label="Tabellrutan: ${lit} av 100 rutor tända">${cells}</div>` };
+  }
+  function renderTimesPanel(wrap) {
+    const known = timesKnown(), g = timesGridHTML(known);
+    const el = document.createElement('div');
+    el.className = 'panel tgrid-panel';
+    el.innerHTML = `<div class="zone-head"><h3>Tabellrutan<small>${g.lit} av 100 rutor tända</small></h3><span class="medal${g.lit === 100 ? ' on' : ''}">🧮</span></div>
+      ${g.html}
+      <p class="stats">${g.lit === 0 ? 'Klara Kunna i en tabell så tänds en rad och en kolumn. 3 · 7 är ju samma som 7 · 3!'
+        : g.lit === 100 ? 'Hela rutan lyser! Du kan hela gångertabellen. 🌟'
+        : `Varje tabell tänder en rad och en kolumn. ${100 - g.lit} rutor kvar att tända!`}</p>`;
+    wrap.appendChild(el);
+  }
+
   function renderRoad() {
     const w = W(), all = stations(w.id);
     $('#roadTitle').innerHTML = w.id === 'plus' ? 'Vägen till <em>expert</em>' : `${w.name}: vägen till <em>expert</em>`;
     renderWorldTabs($('#roadTabs'), () => openRoad());
     const wrap = $('#zones'); wrap.innerHTML = '';
+    if (w.id === 'ganger') renderTimesPanel(wrap);
     const zigzag = [0, 14, 28, 14];
     for (const z of w.zones) {
       const medal = w.medals['t-' + z.id];
@@ -1606,7 +1745,7 @@
       el.className = 'panel zone';
       const rc = recallFor(w.id, z), shine = !!save.path['s-t-' + z.id];
       el.innerHTML = `<svg class="road" aria-hidden="true"><path class="bed"/><path class="dash"/></svg>
-        <div class="zone-head"><h3>${z.name}<small>${w.id === 'dubbel' ? 'Dubblor' : 'Talen'} ${z.from}–${z.to}</small></h3><span class="medal ${save.path['t-' + z.id] ? 'on' : ''}${shine ? ' shine' : ''}" title="${medal[1]}${shine ? ' (glänser)' : ''}">${medal[0]}</span></div>
+        <div class="zone-head"><h3>${z.name}<small>${w.id === 'dubbel' ? 'Dubblor' : w.id === 'ganger' ? 'Tabellerna' : 'Talen'} ${z.from}–${z.to}</small></h3><span class="medal ${save.path['t-' + z.id] ? 'on' : ''}${shine ? ' shine' : ''}" title="${medal[1]}${shine ? ' (glänser)' : ''}">${medal[0]}</span></div>
         ${rc ? '<button class="recall-btn" data-recall>✨ Kom ihåg-prov: få medaljen att glänsa</button>' : ''}
         <div class="stops"></div>`;
       if (rc) $('[data-recall]', el).addEventListener('click', () => { roadContext = true; showIntro(rc); });
@@ -1617,7 +1756,7 @@
     const fin = all[all.length - 1];
     const finEl = document.createElement('div');
     finEl.className = 'panel zone';
-    finEl.innerHTML = `<div class="zone-head"><h3>${fin.name}<small>${w.id === 'dubbel' ? 'Alla dubblor 1–10' : 'Alla talen 1–20'}</small></h3><span class="medal ${fin.done ? 'on' : ''}">${w.medals[fin.id][0]}</span></div><div class="stops"></div>`;
+    finEl.innerHTML = `<div class="zone-head"><h3>${fin.name}<small>${w.id === 'dubbel' ? 'Alla dubblor 1–10' : w.id === 'ganger' ? 'Hela tabellen 1–10' : 'Alla talen 1–20'}</small></h3><span class="medal ${fin.done ? 'on' : ''}">${w.medals[fin.id][0]}</span></div><div class="stops"></div>`;
     $('.stops', finEl).appendChild(stopButton(fin, 14));
     wrap.appendChild(finEl);
     requestAnimationFrame(drawRoads);
@@ -1661,7 +1800,7 @@
 
   // Ett tal på vägen: tre moment i tur och ordning
   const STEP_TALK = [
-    n => `Först lär vi oss ${n}. Pärlorna hjälper dig!`,
+    (n, w) => (w === 'ganger' ? `Först lär vi oss ${n}:ans tabell. Pärlgrupperna hjälper dig!` : `Först lär vi oss ${n}. Pärlorna hjälper dig!`),
     () => pick(['Nu övar vi på ett nytt sätt. Det gör hjärnan stark!', 'Öva, öva! Varje gång blir det lite lättare.']),
     () => 'Sista momentet! Visa att du kan det utan pärlor.'
   ];
@@ -1669,7 +1808,8 @@
     stopGame();
     roadContext = true;
     show('step');
-    const w = WORLDS[s.world], what = s.world === 'plus' ? `talkamraterna till ${s.n}` : s.world === 'minus' ? `minus från ${s.n}` : `dubblorna upp till ${s.n}`;
+    const w = WORLDS[s.world], what = s.world === 'plus' ? `talkamraterna till ${s.n}` : s.world === 'minus' ? `minus från ${s.n}`
+      : s.world === 'ganger' ? `${s.n}:ans tabell` : `dubblorna upp till ${s.n}`;
     const done = s.moments.filter(m => m.done).length;
     $('#stepTitle').textContent = s.name;
     $('#stepSub').textContent = done === s.moments.length ? 'Klart! Spela gärna igen, repetition gör dig ännu säkrare.' : `${done} av ${s.moments.length} moment klara`;
@@ -1698,7 +1838,19 @@
       <span class="mt"><b>På tid!</b><small>${T.open ? `Hur många hinner du på ${T.secs} sekunder? Mål: ${T.goal}${T.record ? ` · ditt rekord: ${T.record}` : ''}` : esc(why)}</small></span>`;
     tb.addEventListener('click', () => showIntro(T));
     box.appendChild(tb);
-    talk(first < 0 ? (T.open ? `Du kan ${what}! Nu kan du köra På tid!` : `Du kan ${what}! Bra jobbat, ${nm()}!`) : STEP_TALK[first](s.n), 'happy');
+    // Vändknepet: det man redan kan från andra tabeller
+    if (s.world === 'ganger') {
+      const known = timesKnown(), already = range(1, 10).filter(a => a !== s.n && known.has(a));
+      const fresh = range(1, 10).filter(a => !already.includes(a));
+      const note = document.createElement('div');
+      note.className = 'flipnote';
+      note.innerHTML = `<p><b>🔄 Vändknepet</b> ${already.length && !known.has(s.n)
+        ? `Du kan redan ${already.length} av 10 i ${s.n}:ans tabell, för ${already[0]} ${TIMES} ${s.n} är samma som ${s.n} ${TIMES} ${already[0]}! Nya för dig: ${fresh.map(a => `${a} ${TIMES} ${s.n}`).join(', ')}.`
+        : `${s.n} ${TIMES} 3 är samma som 3 ${TIMES} ${s.n}. Varje tabell du kan gör nästa tabell lättare!`}</p>
+        <p><b>💡 Knepet</b> ${esc(timesTip(s.n, 6))}</p>${timesGridHTML(known, s.n).html}`;
+      box.appendChild(note);
+    }
+    talk(first < 0 ? (T.open ? `Du kan ${what}! Nu kan du köra På tid!` : `Du kan ${what}! Bra jobbat, ${nm()}!`) : STEP_TALK[first](s.n, s.world), 'happy');
     $('#stepBack').onclick = () => openRoad(s.world);
     const cur = $('#moments .moment.open:not(.done)');
     if (cur) cur.focus({ preventScroll: true });
@@ -1709,6 +1861,7 @@
     if (m.id === 'master') return startNumTest(s.world, s.n, extra);
     if (s.world === 'plus') return startBubbles(s.n, extra);
     if (s.world === 'minus') return startBoth(s.n, extra);
+    if (s.world === 'ganger') return startHops(s.n, extra);
     return startHalves(s.n, extra);
   }
 
@@ -1716,10 +1869,11 @@
     show('intro');
     const list = $('#introList');
     const w = WORLDS[s.world];
-    const what = w.id === 'dubbel' ? `dubblor och halvor ${s.lo}–${s.hi}` : w.id === 'minus' ? `minus med talen ${s.lo}–${s.hi}` : `talen ${s.lo}–${s.hi}`;
+    const what = w.id === 'dubbel' ? `dubblor och halvor ${s.lo}–${s.hi}` : w.id === 'minus' ? `minus med talen ${s.lo}–${s.hi}`
+      : w.id === 'ganger' ? `tabellerna ${s.lo}–${s.hi}` : `talen ${s.lo}–${s.hi}`;
     if (s.kind === 'challenge' || s.kind === 'timed') {
       $('#introTitle').textContent = s.name;
-      list.innerHTML = `<li>⏱️ ${s.secs} sekunder</li><li>🎯 Mål: ${s.goal} rätt</li><li>${s.lo === s.hi ? (w.id === 'minus' ? `Minus från ${s.lo}` : `Bara kamrater till ${s.lo}`) : `Blandat: ${what}`}</li>`;
+      list.innerHTML = `<li>⏱️ ${s.secs} sekunder</li><li>🎯 Mål: ${s.goal} rätt</li><li>${s.lo === s.hi ? (w.id === 'minus' ? `Minus från ${s.lo}` : w.id === 'ganger' ? `Bara ${s.lo}:ans tabell` : `Bara kamrater till ${s.lo}`) : `Blandat: ${what}`}</li>`;
       talk(save.records[s.id] ? `Ditt rekord är ${save.records[s.id]}. Kan du slå det?` : 'Svara så snabbt du kan. Fel gör inget, fortsätt bara!');
     } else if (s.kind === 'review' || s.kind === 'recall') {
       $('#introTitle').textContent = s.name;
@@ -1745,12 +1899,12 @@
     if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' }), 60);
   }
 
-  const WORLD_ICON = { plus: '➕', minus: '➖', dubbel: '✌️' };
+  const WORLD_ICON = { plus: '➕', minus: '➖', dubbel: '✌️', ganger: '✖️' };
   function renderWorldTabs(el, onChange) {
     el.innerHTML = '';
     WORLD_IDS.forEach(id => {
       const b = document.createElement('button');
-      b.textContent = `${WORLD_ICON[id]} ${WORLDS[id].tab}`;
+      b.innerHTML = `<span class="wi" aria-hidden="true">${WORLD_ICON[id]}</span> ${WORLDS[id].tab}`;
       b.setAttribute('aria-pressed', String(prefs.world === id));
       b.addEventListener('click', () => { if (prefs.world === id) return; prefs.world = id; savePrefs(); sfx.select(); onChange(); });
       el.appendChild(b);
@@ -1907,7 +2061,7 @@
       const b = document.createElement('button');
       b.className = 'num' + (n > 10 ? ' big' : '');
       const best = bestOf(w.id, n);
-      b.innerHTML = `${w.id === 'minus' ? `<small class="pre">${MINUS}</small>` : w.id === 'dubbel' ? '<small class="pre">2×</small>' : ''}${n}<span class="s" aria-hidden="true">${starStr(best)}</span>`;
+      b.innerHTML = `${w.id === 'minus' ? `<small class="pre">${MINUS}</small>` : w.id === 'dubbel' ? '<small class="pre">2×</small>' : w.id === 'ganger' ? '<small class="pre">×</small>' : ''}${n}<span class="s" aria-hidden="true">${starStr(best)}</span>`;
       b.setAttribute('aria-label', `${w.level(n)}, ${best} stjärnor`);
       b.addEventListener('click', () => { roadContext = false; if (w.id === 'plus') openMode(n); else startFindLevel(w.id, n); });
       g.appendChild(b);
@@ -1967,10 +2121,11 @@
   }
 
   // Lärarens fokus: ett eller flera tal, t.ex. "p7,m10" = talkamraterna till 7 och minus från 10
-  const teacherFocuses = () => String((net.player && net.player.focus) || '').split(',').map(x => x.trim()).filter(f => /^[pmd]\d{1,2}$/.test(f));
+  const teacherFocuses = () => String((net.player && net.player.focus) || '').split(',').map(x => x.trim()).filter(f => /^[pmdg]\d{1,2}$/.test(f));
   const teacherFocus = () => teacherFocuses()[0] || null;
-  const focusWorld = f => ({ p: 'plus', m: 'minus', d: 'dubbel' })[f[0]];
-  const focusText = f => (f[0] === 'p' ? `talkamraterna till ${f.slice(1)}` : f[0] === 'm' ? `minus från ${f.slice(1)}` : `dubblorna upp till ${f.slice(1)}`);
+  const focusWorld = f => ({ p: 'plus', m: 'minus', d: 'dubbel', g: 'ganger' })[f[0]];
+  const focusText = f => (f[0] === 'p' ? `talkamraterna till ${f.slice(1)}` : f[0] === 'm' ? `minus från ${f.slice(1)}`
+    : f[0] === 'g' ? `${f.slice(1)}:ans tabell` : `dubblorna upp till ${f.slice(1)}`);
   const focusListText = list => (list.length < 2 ? list.map(focusText).join('') : `${list.slice(0, -1).map(focusText).join(', ')} och ${focusText(list[list.length - 1])}`);
   const focusTrainedToday = f => (save.dates['f-' + f] || 0) === today();
   function startFocus(f = teacherFocus()) {
@@ -2004,6 +2159,8 @@
   // sparas i framstegen (dates['n-<id>']) så att det gäller på alla enheter.
   // Lägg nya nyheter först i listan; bara en visas åt gången.
   const NEWS = [
+    { id: 'ganger1', icon: '✖️', title: 'Nu finns gångertabellen!', text: 'Lär dig tabellerna 1 till 10 med pärlgrupper, hoppa i tabellen och tänd hela Tabellrutan. Varje tabell du kan gör nästa lättare!',
+      go: 'Börja med 1:an', action: () => { prefs.world = 'ganger'; savePrefs(); openRoad('ganger'); } },
     { id: 'stickers2', icon: '🪐', title: '27 nya klistermärken', text: 'Nu finns det 60 klistermärken att samla, bland annat tre nya legendariska. Kan du hitta Vintergatan?',
       go: 'Öppna boken', action: () => openBook() },
     { id: 'buddy1', icon: '🤝', title: 'Kompisutmaning', text: 'Utmana en kompis på skolan. Klarar ni målet tillsammans får ni varsin kompisbricka!',
@@ -2235,6 +2392,14 @@
     startFind({ kind: 'train', world: 'dubbel', n, level: `d${n}`, mode: 'half', label: `Halvor upp till ${2 * n}`, qs: shuffle(qs), beads: true, retry: true,
       ...extra, again: () => startHalves(n, extra) });
   }
+  // Öva gånger: hoppa i tabellen (3, 6, ?, 12) och hur många grupper (? · 3 = 12)
+  function startHops(n, extra = {}) {
+    const hops = shuffle(range(2, 10)).slice(0, 6).map(a => ({ w: 'ganger', n, a, form: 3, fixed: true }));
+    const groups = shuffle(range(2, 9)).slice(0, 4).map(a => ({ w: 'ganger', n, a, form: 2, fixed: true }));
+    const qs = [...hops.slice(0, 3), ...groups.slice(0, 2), ...hops.slice(3), ...groups.slice(2)];
+    startFind({ kind: 'train', world: 'ganger', n, level: `g${n}`, mode: 'hop', label: `Hoppa i ${n}:ans tabell`, qs, beads: true, retry: true,
+      ...extra, again: () => startHops(n, extra) });
+  }
   // Talprovet (Kunna): kort och utan pärlor
   function startNumTest(w, n, extra = {}) {
     const c = numTestCfg(w, n), Wd = WORLDS[w];
@@ -2342,7 +2507,9 @@
     if (G.beads && q.mode !== 'full') { q.mode = 'full'; showBeads(q, false, false); }
     if (G.tries >= 2 && G.beads) {
       renderBeads(q, false, true);
-      talk(q.w === 'dubbel' ? 'Titta, jag har delat pärlorna i två lika stora grupper!' : 'Räkna de tomma ringarna, jag har numrerat dem åt dig!', 'oops');
+      talk(q.w === 'dubbel' ? 'Titta, jag har delat pärlorna i två lika stora grupper!'
+        : q.w === 'ganger' ? 'Hoppa grupp för grupp. Jag har skrivit hur många det blir efter varje grupp!'
+        : 'Räkna de tomma ringarna, jag har numrerat dem åt dig!', 'oops');
     } else talk(pick(OOPS), 'oops');
   }
 
@@ -3145,7 +3312,9 @@
     { id: 'p20', label: 'Talkamrater 1–20', w: 'plus', lo: 2, hi: 20 },
     { id: 'tio', label: 'Tiokamrater', w: 'plus', lo: 10, hi: 10 },
     { id: 'm10', label: 'Minus 1–10', w: 'minus', lo: 2, hi: 10 },
-    { id: 'dub', label: 'Dubblor', w: 'dubbel', lo: 1, hi: 10 }
+    { id: 'dub', label: 'Dubblor', w: 'dubbel', lo: 1, hi: 10 },
+    { id: 'g5', label: 'Gånger 1–5', w: 'ganger', lo: 1, hi: 5 },
+    { id: 'g10', label: 'Gånger 1–10', w: 'ganger', lo: 1, hi: 10 }
   ];
   let duelMode = 'p10', duelTarget = 7;
   // Tillsammans: två spelare turas om och hjälps åt mot klockan
@@ -3512,6 +3681,7 @@
   function equationText(q) {
     if (q.w === 'plus') return `${q.a} + ${q.n - q.a} = ${q.n}`;
     if (q.w === 'minus') return `${q.n} ${MINUS} ${q.a} = ${q.n - q.a}`;
+    if (q.w === 'ganger') return `${q.a} ${TIMES} ${q.n} = ${q.a * q.n}`;
     return `${q.n} + ${q.n} = ${2 * q.n}`;
   }
 
@@ -3521,7 +3691,7 @@
     if (g.game === 'bubbles') startBubbles(g.n);
     else if (g.game === 'challenge') startChallenge(stationById(g.station.id));
     else if (g.mode === 'test') startTest(stationById(g.station.id));
-    else if (g.kind === 'train') startFindLevel(g.world, +String(g.level).replace(/^[md]/, ''));
+    else if (g.kind === 'train') startFindLevel(g.world, +String(g.level).replace(/^[mdg]/, ''));
     else if (g.kind === 'mix') { prefs.world = g.world; startMix(g.mixIndex || 0); }
     else if (g.kind === 'tricky') startTricky();
     else if (g.kind === 'daily') startDaily();
@@ -4432,7 +4602,7 @@
       const k = wallWorld[0] + n, cnt = wall[k] || 0, share = total ? cnt / total : 0;
       const mine = knows(wallWorld, n);
       return `<div class="wtile${mine ? ' mine' : ''}" style="--share:${share.toFixed(2)}" aria-label="${esc(w.level(n))}: ${cnt} av ${total} kan${mine ? ', du också' : ''}">
-        <b>${wallWorld === 'minus' ? MINUS : wallWorld === 'dubbel' ? '2×' : ''}${n}</b><small>${cnt}</small></div>`;
+        <b>${wallWorld === 'minus' ? MINUS : wallWorld === 'dubbel' ? '2×' : wallWorld === 'ganger' ? '×' : ''}${n}</b><small>${cnt}</small></div>`;
     }).join('');
     const known = w.levels.filter(n => wall[wallWorld[0] + n]).length;
     // Tips om vad klassen kan träna på: de tal färst kan, helst de lite större

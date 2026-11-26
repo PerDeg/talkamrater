@@ -529,10 +529,10 @@ export function createApp({ db, t, client, adminKey, publicDir, trustProxy = 'lo
 
   /* ---------- Admin (förälder/lärare) ---------- */
   // Lärarsidan: per elev vad den kan, vad den behöver träna, hur mycket den tränat och bidragit
-  const WORLD_NAME = { p: 'Plus', m: 'Minus', d: 'Dubblor' };
+  const WORLD_NAME = { p: 'Plus', m: 'Minus', d: 'Dubblor', g: 'Gånger' };
   const pairText = k => {
-    const [, w, n, a] = /^([md]?)(\d+):(\d+)$/.exec(k).map((v, i) => (i > 1 ? Number(v) : v));
-    return w === 'm' ? `${n}−${a}=${n - a}` : w === 'd' ? `${n}+${n}=${2 * n}` : `${a}+${n - a}=${n}`;
+    const [, w, n, a] = /^([mdg]?)(\d+):(\d+)$/.exec(k).map((v, i) => (i > 1 ? Number(v) : v));
+    return w === 'm' ? `${n}−${a}=${n - a}` : w === 'd' ? `${n}+${n}=${2 * n}` : w === 'g' ? `${a}·${n}=${a * n}` : `${a}+${n - a}=${n}`;
   };
   const groupLevels = keys => {
     const by = {};
@@ -623,7 +623,7 @@ export function createApp({ db, t, client, adminKey, publicDir, trustProxy = 'lo
   api.patch('/admin/players/:id', admin, async (req, res) => {
     await ownPlayer(req, req.params.id);
     const focus = req.body?.focus ?? '';
-    if (!validFocus(focus)) fail(400, 'Okänt fokus. Använd t.ex. p7, m10 eller d6 (högst sex).');
+    if (!validFocus(focus)) fail(400, 'Okänt fokus. Använd t.ex. p7, m10, d6 eller g3 (högst sex).');
     const value = focusString(focus);
     const n = await db(t.players).where({ id: Number(req.params.id) }).update({ focus: value, focus_at: value ? Date.now() : null });
     if (!n) fail(404, 'Spelaren finns inte.');
@@ -656,7 +656,7 @@ export function createApp({ db, t, client, adminKey, publicDir, trustProxy = 'lo
     if (req.body?.goal != null) patch.goal = Math.max(10, Math.min(100000, Math.floor(Number(req.body.goal)) || 500));
     if (req.body?.public != null) patch.public = !!req.body.public;
     if (req.body?.focus != null) {
-      if (!validFocus(req.body.focus)) fail(400, 'Okänt fokus. Använd t.ex. p7, m10 eller d6 (högst sex).');
+      if (!validFocus(req.body.focus)) fail(400, 'Okänt fokus. Använd t.ex. p7, m10, d6 eller g3 (högst sex).');
       patch.focus = focusString(req.body.focus);
       patch.focus_at = patch.focus ? Date.now() : null;
     }

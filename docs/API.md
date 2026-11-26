@@ -140,7 +140,7 @@ GET https://talkamrater.degerfalt.se/api/public/classes/{klasskod}?name={namn}&e
 | `stars`, `stickers` | Insamlade stjärnor och antal olika klistermärken (av 30) |
 | `steps` | Klarade steg på vägarna till expert (alla världar). Varje tal har tre moment (Lära, Öva, Kunna), och repetitioner och Kom ihåg-prov räknas också, så siffran växer stadigt. |
 | `medals`, `medalIcons` | Antal medaljer och medaljerna som emojis |
-| `experts` | Världar där eleven är expert: `plus`, `minus`, `dubbel` |
+| `experts` | Världar där eleven är expert: `plus`, `minus`, `dubbel`, `ganger` (gångertabellen) |
 | `dailyStreak` | Dagens utmaning så många dagar i rad |
 | `contribution` | Elevens bidrag till veckans uppdrag (samma enhet som `mission.unit`) |
 | `pet` | Husdjuret, se nedan |
@@ -163,11 +163,11 @@ GET https://talkamrater.degerfalt.se/api/public/classes/{klasskod}?name={namn}&e
 | `gift` | Någon i klassen gav mig 🍦 Kom och se! 🎁 · Någon i klassen har gett dig ett klistermärke! Kom och se 🎁 (en hemlig present väntar, försvinner när eleven öppnar spelet) |
 | `hungry` | Jag är hungrig! Spelar vi en runda? 🍓 (bebisen: "Bu-hu! Jag är så hungrig 😢 …", kungen: "Kungen är hungrig! …") |
 | `buddy` | Alva vill göra en kompisutmaning med dig! 🤝 (en inbjudan går före önskan) · Du och Alva har 25 av 40 rätta svar. Kör! 🤝 (pågående, i växlingen) |
-| `wish` | Kan du poppa alla bubbelpar som blir 9? Då får jag en glass 🍦 |
+| `wish` | Kan du poppa alla bubbelpar som blir 9? Då får jag en glass 🍦 · Kan du svara rätt på 6 gångerfrågor? Då får jag en kaka 🍪 |
 | `daily` | Dagens utmaning väntar! Håll sviten på 3 dagar 🔥 |
-| `focus` | Den här veckan tränar vi talkamraterna till 7 ✏️ · Den här veckan tränar vi talkamraterna till 7 och minus från 10 ✏️ (läraren kan välja flera fokus) |
+| `focus` | Den här veckan tränar vi talkamraterna till 7 ✏️ · Den här veckan tränar vi talkamraterna till 7 och minus från 10 ✏️ · Den här veckan tränar vi 3:ans tabell ✏️ (läraren kan välja flera fokus) |
 | `mission` | Klassen har 15 av 130 bubbelpar. Hjälper du till? 🤝 |
-| `tip` | Kom ihåg: 3 och 5 är kompisar till 8 🧠 |
+| `tip` | Kom ihåg: 3 och 5 är kompisar till 8 🧠 · Kom ihåg: 6 · 7 = 42 🧠 |
 | `done` | Klassen klarade veckans uppdrag! 🎉 |
 | `allin` | Alla 24 i klassen har varit med den här veckan! 🌟 |
 | `contest` | 2B har byggt 70 % av sitt bubbelberg. Nu kör vi! 🏔️ (när klassen är med i en klasskamp) |

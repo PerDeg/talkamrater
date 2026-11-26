@@ -344,6 +344,7 @@ details.friends summary { font-family: var(--display); font-weight: 800; font-si
 .road-world { justify-self: start; background: var(--sun); color: var(--ink); border-radius: 999px; padding: 4px 14px; font-family: var(--display); font-weight: 800; font-size: 1.05rem; }
 .road-cta[data-world="minus"] .road-world { background: #7FD6FF; }
 .road-cta[data-world="dubbel"] .road-world { background: #C7B6FF; }
+.road-cta[data-world="ganger"] .road-world { background: #9BE3B5; }
 .road-cta .next { font-family: var(--display); font-weight: 800; font-size: 1.5rem; line-height: 1.1; }
 .road-cta .next span { color: var(--sun); }
 .meter { height: 16px; border-radius: 999px; background: rgba(255,255,255,0.18); overflow: hidden; }
@@ -469,11 +470,14 @@ details.friends summary { font-family: var(--display); font-weight: 800; font-si
 .sh-big.dim { filter: grayscale(1); opacity: 0.4; }
 
 /* Världsflikar */
-.worldtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--card); border-radius: 18px; padding: 6px; box-shadow: 0 4px 0 var(--shadow); margin-block: 16px; }
+.worldtabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: var(--card); border-radius: 18px; padding: 6px; box-shadow: 0 4px 0 var(--shadow); margin-block: 16px; }
 .worldtabs button { border: 0; border-radius: 13px; padding: 10px 6px; background: transparent; font-family: var(--display); font-weight: 800; font-size: 1.15rem; color: var(--ink-soft); }
 .worldtabs button[aria-pressed="true"] { background: var(--ink); color: var(--sun); }
 .worldtabs button { white-space: nowrap; }
-@media (max-width: 420px) { .worldtabs button { font-size: 0.98rem; padding-inline: 2px; } }
+@media (max-width: 420px) {
+  .worldtabs button { font-size: 0.95rem; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.1; }
+  .worldtabs .wi { font-size: 1.1rem; }
+}
 #road .worldtabs { margin-top: 0; }
 
 /* Dagens utmaning */
@@ -1171,3 +1175,29 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .hw-go { justify-self: start; margin-top: 2px; background: var(--sun); border-radius: 999px; padding: 4px 12px; font-family: var(--display); font-weight: 800; box-shadow: 0 3px 0 #D99A00; }
 .hw-treat { position: absolute; right: -6px; top: -14px; font-size: 2.4rem; filter: drop-shadow(0 3px 2px rgba(0,0,0,0.15)); animation: treatbob 2s ease-in-out infinite; }
 @keyframes treatbob { 0%, 100% { transform: rotate(-10deg) translateY(0); } 50% { transform: rotate(10deg) translateY(-6px); } }
+
+/* ================= Gånger ================= */
+/* Pärlgrupper: en rad per grupp, lite mindre pärlor så att tio grupper får plats */
+.beads.groups { gap: 5px; }
+.beads.groups .bead { width: clamp(18px, 5.2vw, 26px); }
+.beads.groups.dense { gap: 3px; }
+.beads.groups.dense .bead { width: clamp(15px, 4.4vw, 22px); }
+.beads.groups .five { gap: 4px; }
+.beads.groups .beadrow { gap: 9px; justify-content: flex-start; padding-left: 4px; }
+.beadrow .rowsum { min-width: 2.2em; padding: 1px 7px; border-radius: 999px; background: var(--sun); font-family: var(--display); font-size: 0.85rem; line-height: 1.5; text-align: center; animation: popin 0.35s ease both; }
+/* Hoppa i tabellen: "3, 6, ?, 12" */
+.equation .seq { display: inline-flex; align-items: center; gap: 0.15em; font-size: 0.72em; flex-wrap: wrap; justify-content: center; }
+.equation .seq .op { margin-right: 0.15em; }
+
+/* Tabellrutan */
+.tgrid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; max-width: 360px; margin: 6px auto 8px; }
+.tgrid i { aspect-ratio: 1; border-radius: 6px; background: #E9EEF7; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: clamp(0.55rem, 2.6vw, 0.8rem); color: var(--card); font-variant-numeric: tabular-nums; }
+.tgrid i.on { background: var(--grape); }
+.tgrid i.on.sq { background: var(--coral); }
+.tgrid i.mark { box-shadow: inset 0 0 0 2px var(--sun); }
+.tgrid i.mark:not(.on) { background: #FFF3CF; }
+.tgrid-panel .stats { text-align: center; }
+.flipnote { margin-top: 12px; padding: 14px 16px; border-radius: 20px; background: #F1ECFF; text-align: left; }
+.flipnote p { margin: 0 0 8px; line-height: 1.4; }
+.flipnote b { display: block; font-family: var(--display); }
+.flipnote .tgrid { max-width: 260px; }

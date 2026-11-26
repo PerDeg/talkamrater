@@ -199,11 +199,12 @@ for (const [label, envFor] of targets) {
       assert.equal((await call('GET', '/me', null, { authorization: `Bearer ${fresh.body.token}` })).body.player.focus, 'p7');
       assert.equal((await call('PATCH', `/admin/players/${id}`, { focus: 'm10' }, ADMIN)).body.label, 'minus från 10');
       assert.equal((await call('GET', '/me', null, { authorization: `Bearer ${fresh.body.token}` })).body.player.focus, 'm10');
-      await call('PUT', '/me/progress', { progress: { skill: { p8: 9, p3: 1 }, tricky: { '8:3': 4 } } }, { authorization: `Bearer ${fresh.body.token}` });
+      await call('PUT', '/me/progress', { progress: { skill: { p8: 9, p3: 1, g7: 8 }, tricky: { '8:3': 4, 'g7:6': 3 } } }, { authorization: `Bearer ${fresh.body.token}` });
       const adm2 = await call('GET', '/admin/classes', null, ADMIN);
       const edw = adm2.body.find(c => c.code === code).players.find(p => p.name === 'Edwin');
-      assert.deepEqual(edw.strong, ['Plus: 8']);
+      assert.deepEqual(edw.strong, ['Plus: 8', 'Gånger: 7']);
       assert.ok(edw.practice.includes('3+5=8'));
+      assert.ok(edw.practice.includes('6·7=42'));
       assert.equal(edw.focus, 'm10');
       assert.ok(edw.training.weekRounds >= 1);
 
@@ -211,6 +212,9 @@ for (const [label, envFor] of targets) {
       const fa = { authorization: `Bearer ${fresh.body.token}` };
       assert.equal((await call('PATCH', `/admin/players/${id}`, { focus: 'p7,m10,p7,d5' }, ADMIN)).body.label, 'talkamraterna till 7, minus från 10 och dubblorna upp till 5');
       assert.equal((await call('PATCH', `/admin/players/${id}`, { focus: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'] }, ADMIN)).status, 400);
+      // Gångertabellen: g3 = 3:ans tabell, bara 1–10
+      assert.equal((await call('PATCH', `/admin/players/${id}`, { focus: 'g3,p7' }, ADMIN)).body.label, '3:ans tabell och talkamraterna till 7');
+      assert.equal((await call('PATCH', `/admin/players/${id}`, { focus: 'g11' }, ADMIN)).status, 400);
       assert.equal((await call('PATCH', `/admin/players/${id}`, { focus: ['p7', 'm10'] }, ADMIN)).body.focus, 'p7,m10');
       assert.equal((await call('GET', '/me', null, fa)).body.player.focus, 'p7,m10');
       await call('POST', '/me/rounds', { level: '7', mode: 'find', stars: 3, score: 9, total: 10 }, fa);

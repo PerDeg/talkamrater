@@ -14,6 +14,7 @@ export const TREATS = {
 };
 const WISH_TEXT = {
   answers: w => `svara rätt på ${w.need} frågor`, minus: w => `svara rätt på ${w.need} minusfrågor`, dubbel: w => `svara rätt på ${w.need} dubbelfrågor`,
+  ganger: w => `svara rätt på ${w.need} gångerfrågor`,
   bubbles: w => `poppa alla bubbelpar som blir ${w.n}`, number: w => `klara talet ${w.n} med minst två stjärnor`,
   streak: () => 'få 5 rätt i rad', stars3: () => 'få tre stjärnor på en runda', daily: () => 'klara dagens utmaning',
   focus: () => 'träna veckans fokustal'
@@ -21,9 +22,10 @@ const WISH_TEXT = {
 export const MEDALS = {
   't-z1': ['🏅', 'Kompisbyns medalj'], 't-z2': ['🌳', 'Skogsmedaljen'], 't-z3': ['🐠', 'Sjömedaljen'], 't-z4': ['⛰️', 'Toppmedaljen'], expert: ['🎓', 'Expertmössan'],
   't-mz1': ['🍄', 'Svampmedaljen'], 't-mz2': ['🦔', 'Igelkottsmedaljen'], 't-mz3': ['🦇', 'Grottmedaljen'], 't-mz4': ['🧊', 'Ismedaljen'], mexpert: ['🧙', 'Minustrollkarlen'],
-  't-dz1': ['🧦', 'Strumpmedaljen'], 't-dz2': ['🏰', 'Slottsmedaljen'], dexpert: ['👯', 'Dubbelmästaren']
+  't-dz1': ['🧦', 'Strumpmedaljen'], 't-dz2': ['🏰', 'Slottsmedaljen'], dexpert: ['👯', 'Dubbelmästaren'],
+  't-gz1': ['🐸', 'Grodmedaljen'], 't-gz2': ['🍀', 'Klövermedaljen'], 't-gz3': ['🕷️', 'Spindelmedaljen'], gexpert: ['🧮', 'Tabellmästaren']
 };
-const EXPERTS = { plus: ['🎓', 'Talkamratexpert'], minus: ['🧙', 'Minusexpert'], dubbel: ['👯', 'Dubbelexpert'] };
+const EXPERTS = { plus: ['🎓', 'Talkamratexpert'], minus: ['🧙', 'Minusexpert'], dubbel: ['👯', 'Dubbelexpert'], ganger: ['🧮', 'Gångerexpert'] };
 
 // Klassens husdjur växer av alla rundor i klassen (räknat per elev, så att små
 // och stora klasser växer lika fort) och mår bra när många har spelat nyligen.
@@ -89,9 +91,9 @@ export function eventText(e) {
 }
 
 // Lärarens fokus: ett eller flera tal, t.ex. "p7,m10,d5"
-// p = talkamraterna till, m = minus från, d = dubblorna upp till
+// p = talkamraterna till, m = minus från, d = dubblorna upp till, g = gångertabellen
 export const MAX_FOCUS = 6;
-const focusItemOk = f => (/^[pm]\d{1,2}$/.test(f) && +f.slice(1) >= 1 && +f.slice(1) <= 20) || (/^d\d{1,2}$/.test(f) && +f.slice(1) >= 1 && +f.slice(1) <= 10);
+const focusItemOk = f => (/^[pm]\d{1,2}$/.test(f) && +f.slice(1) >= 1 && +f.slice(1) <= 20) || (/^[dg]\d{1,2}$/.test(f) && +f.slice(1) >= 1 && +f.slice(1) <= 10);
 export function parseFocus(f) {
   const list = Array.isArray(f) ? f : String(f ?? '').split(',');
   return [...new Set(list.map(x => String(x).trim()).filter(Boolean))];
@@ -101,7 +103,7 @@ export const validFocus = f => f === null || f === undefined || (parseFocus(f).l
 export const focusString = f => parseFocus(f).filter(focusItemOk).slice(0, MAX_FOCUS).join(',') || null;
 const itemLabel = f => {
   const n = Number(f.slice(1));
-  return f[0] === 'p' ? `talkamraterna till ${n}` : f[0] === 'm' ? `minus från ${n}` : `dubblorna upp till ${n}`;
+  return f[0] === 'p' ? `talkamraterna till ${n}` : f[0] === 'm' ? `minus från ${n}` : f[0] === 'g' ? `${n}:ans tabell` : `dubblorna upp till ${n}`;
 };
 // "talkamraterna till 7, minus från 10 och dubblorna upp till 5"
 export function focusLabel(f) {
@@ -115,8 +117,9 @@ export const focusLevel = f => (f[0] === 'p' ? f.slice(1) : f);
 function trickyTip(tricky) {
   const top = Object.entries(tricky || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])[0];
   if (!top) return null;
-  const [, w, n, a] = /^([md]?)(\d+):(\d+)$/.exec(top[0]).map((v, i) => (i > 1 ? Number(v) : v));
+  const [, w, n, a] = /^([mdg]?)(\d+):(\d+)$/.exec(top[0]).map((v, i) => (i > 1 ? Number(v) : v));
   if (w === 'd') return `Kom ihåg: ${n} + ${n} = ${2 * n} 🧠`;
+  if (w === 'g') return `Kom ihåg: ${a} · ${n} = ${a * n} 🧠`;
   if (w === 'm') return `Kom ihåg: ${n} − ${a} = ${n - a} 🧠`;
   return `Kom ihåg: ${a} och ${n - a} är kompisar till ${n} 🧠`;
 }

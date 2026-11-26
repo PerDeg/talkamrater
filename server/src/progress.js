@@ -25,7 +25,7 @@ function sanitizeWish(w) {
   };
 }
 
-export const EXPERT_KEYS = { plus: 'expert', minus: 'mexpert', dubbel: 'dexpert' };
+export const EXPERT_KEYS = { plus: 'expert', minus: 'mexpert', dubbel: 'dexpert', ganger: 'gexpert' };
 
 export function emptyProgress() {
   return {
@@ -47,11 +47,11 @@ export function sanitizeProgress(p) {
       : [],
     path: intMap(src.path, 1000),
     records: intMap(src.records, 1e6), // rekord, kompisbrickor, ägda kläder och korgens jordgubbar (bEarn/bSpent)
-    // Kluriga kamrater: "8:3" (plus), "m8:3" (minus), "d6:6" (dubblor)
-    tricky: intMap(src.tricky, 99, /^[md]?\d{1,2}:\d{1,2}$/),
-    // Hur säker eleven är per tal och värld (0–10), t.ex. "p8", "m12", "d6", och
-    // totalt ("g"). Styr pärlorna.
-    skill: intMap(src.skill, 10, /^([pmd]\d{1,2}|g)$/),
+    // Kluriga kamrater: "8:3" (plus), "m8:3" (minus), "d6:6" (dubblor), "g7:6" (6 · 7)
+    tricky: intMap(src.tricky, 99, /^[mdg]?\d{1,2}:\d{1,2}$/),
+    // Hur säker eleven är per tal och värld (0–10), t.ex. "p8", "m12", "d6", "g7"
+    // (7:ans tabell), och totalt ("g" utan tal). Styr pärlorna.
+    skill: intMap(src.skill, 10, /^([pmdg]\d{1,2}|g)$/),
     // Dagnummer då något hände på vägen, t.ex. när ett prov klarades (för Kom ihåg-provet)
     dates: intMap(src.dates, 1e6),
     // Hur många av varje klistermärke (s0, s1 …) eleven har bytt mot jordgubbar.
