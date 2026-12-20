@@ -1275,3 +1275,11 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .g-ball { width: 40px; height: 40px; z-index: 6; }
 .g-ball i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.75), transparent 34%), conic-gradient(#FF5C5C 0 60deg, #fff 0 120deg, #2F6BFF 0 180deg, #fff 0 240deg, #FFC83D 0 300deg, #fff 0); box-shadow: inset -4px -5px 0 rgba(0, 0, 0, 0.12), 0 3px 4px rgba(0, 0, 0, 0.2); }
 @media (prefers-reduced-motion: reduce) { .g-drift, .g-sun { animation: none; } }
+
+/* Spelvärlden i canvas, med Plutt och markörer ovanpå */
+.g-world { width: 100%; height: 100%; }
+.g-world > * { position: absolute; left: 0; top: 0; }
+.g-canvas { display: block; }
+.g-mark { width: 40px; height: 40px; pointer-events: none; opacity: 0; }
+.gscene.throw { height: 340px; background: #3F2257; }
+.gscene.fly, .gscene.catch { background: #A6DDFF; }

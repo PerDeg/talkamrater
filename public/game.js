@@ -452,6 +452,7 @@
   /* ================= Ändringslogg ================= */
   // Det nyaste först. Höj APP_VERSION och lägg till en rad när något ändras i spelet.
   const CHANGELOG = [
+    ['1.24', '20 dec 2026', ['Spelen med Plutt är ritade på nytt: ett levande landskap med sol, berg, träd, blommor och fåglar, och ett tivolistånd med draperier, ljusslinga och sex burkar i varje pyramid.', 'Mer känsla: skakningar och slow motion vid träffar, konfetti, damm och regn från fel moln.', 'Roligare spel: senare i rundan rör sig molnen och det blåser, burkarna åker på ett rullband och talen faller fortare. Plocka bonusstjärnor och ballonger för extra jordgubbar.', 'I Fånga talet kan Plutt hoppa efter stjärnorna, och han blir yr när han får fel tal i huvudet.']],
     ['1.23', '20 dec 2026', ['Spelen med Plutt har fått ny grafik och riktig fysik: sol, kullar och moln som driver förbi, ett tivoli i Kasta prick och talen singlar ner i små fallskärmar.', 'Plutt blinkar, tittar åt rätt håll, lutar sig när han springer, trycks ihop när han landar och blir glad eller ledsen.', 'Slangbellan har ett riktigt gummiband, och banan räknas med samma fysik som flygningen.', 'Burkarna rasar, studsar på golvet och tonar bort, och fel tal studsar av Plutts huvud.']],
     ['1.22', '26 nov 2026', ['Nytt räknesätt: gånger! Lär dig tabellerna 1 till 10 med pärlgrupper på en egen väg till expert, med Hoppängen, Klöverskogen, Spindelberget och Tabellprovet.', 'Öva genom att hoppa i tabellen (7, 14, ?, 28) och räkna ut hur många grupper som behövs.', 'Varje tabell har ett knep, till exempel att 9:an är 10:an minus en.', 'Tabellrutan tänds när du kan en tabell, och vändknepet visar hur mycket du redan kan: 3 · 7 är samma som 7 · 3!', 'Läraren kan välja en gångertabell som fokus.']],
     ['1.21', '9 okt 2026', ['Slangbellan visar en streckad bana så att man ser var Plutt landar, och den går att skjuta igen efter en miss.', 'I Fånga talet väntar talen en stund innan de börjar falla.', 'Kasta prick har små burkpyramider som rasar när man träffar rätt.', 'Instruktionen står under spelet i stället för inne i det.']],
@@ -696,7 +697,9 @@
     fall() { tone(900, 0, .7, 'sine', .14, 160); tone(140, .72, .18, 'triangle', .16, 80); },
     // Spelen: ett sus när något far iväg och ett klonk när burkar träffas
     whoosh() { tone(260, 0, .28, 'sine', .07, 900); },
-    clank() { tone(1250, 0, .06, 'square', .05, 700); tone(640, .03, .16, 'triangle', .12, 260); }
+    clank() { tone(1250, 0, .06, 'square', .05, 700); tone(640, .03, .16, 'triangle', .12, 260); },
+    boing() { tone(180, 0, .22, 'sine', .14, 520); tone(520, .12, .14, 'sine', .06, 300); },
+    bonus() { [1568, 2093, 2637].forEach((f, i) => tone(f, i * .05, .12, 'triangle', .07)); }
   };
 
   /* ================= Röst ================= */
@@ -3827,8 +3830,6 @@
   }
   const isSpace = e => e.code === 'Space' || e.key === ' ';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  // Bakgrund som delas av spelen: sol, kullar, moln som driver förbi och gräs
-  const OUTDOORS = '<i class="g-sun"></i><i class="g-drift d1"></i><i class="g-drift d2"></i><i class="g-hill h1"></i><i class="g-hill h2"></i><i class="g-grass"></i>';
 
   // Plutt i spelen: en fjädrande kropp som trycks ihop när han landar och sträcks när han
   // flyger, lutar sig när han springer, blinkar, tittar åt rätt håll och blir glad eller ledsen.
@@ -3889,136 +3890,389 @@
     }
   }
 
+  /* ---------- Spelgrafik: världen ritas i canvas, Plutt ligger ovanpå ---------- */
+  const TAU = Math.PI * 2;
+  let gameFont = '';
+  const gfont = (size, w = 800) => {
+    if (!gameFont) gameFont = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'system-ui, sans-serif';
+    return `${w} ${size}px ${gameFont}`;
+  };
+  // Text med kontur, t.ex. talen på molnen
+  function label(c, text, x, y, size, fill = '#1B2440', stroke = '#fff', lw = 6) {
+    c.font = gfont(size); c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (stroke) { c.lineJoin = 'round'; c.lineWidth = lw; c.strokeStyle = stroke; c.strokeText(text, x, y + 1); }
+    c.fillStyle = fill; c.fillText(text, x, y + 1);
+  }
+  function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+  function starPath(c, x, y, r, rot = 0) {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * 0.48 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    c.closePath();
+  }
+  // Slumptal som blir samma varje gång (för träd och blommor)
+  const seededRand = seed => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  // Ritar en gång till en egen canvas, som sedan bara kopieras varje bild
+  function bake(W, H, paint) {
+    const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); paint(c);
+    return cv;
+  }
+  // Ett fluffigt moln av cirklar: mörk kontur, skuggad undersida och en ljus ovansida
+  const CLOUD_BLOBS = [[-0.62, 0.12, 0.36], [-0.25, -0.22, 0.48], [0.22, -0.3, 0.44], [0.6, 0.04, 0.36], [0.02, 0.16, 0.46]];
+  function cloudShape(c, x, y, s, grow = 0, dy = 0) {
+    c.beginPath();
+    for (const [bx, by, br] of CLOUD_BLOBS) { const cx = x + bx * s, cy = y + by * s + dy, r = br * s + grow; c.moveTo(cx + r, cy); c.arc(cx, cy, r, 0, TAU); }
+  }
+  function drawCloud(c, x, y, s, o = {}) {
+    if (o.edge !== false) { c.fillStyle = o.edge || '#8FB8DF'; cloudShape(c, x, y, s, 3); c.fill(); }
+    c.fillStyle = o.shade || '#D5E8FA'; cloudShape(c, x, y, s); c.fill();
+    c.fillStyle = o.body || '#fff'; cloudShape(c, x, y, s * 0.94, 0, -s * 0.1); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.9)';
+    c.beginPath(); c.ellipse(x - s * 0.3, y - s * 0.42, s * 0.16, s * 0.08, -0.4, 0, TAU); c.fill();
+  }
+  function drawParts(c, parts) {
+    for (const p of parts) {
+      const f = p.life / p.max, a = Math.max(0, 1 - f);
+      c.globalAlpha = a; c.fillStyle = p.color;
+      if (p.kind === 'star') { starPath(c, p.x, p.y, p.size * (1 - f * 0.4), p.rot); c.fill(); }
+      else if (p.kind === 'conf') { c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(1, Math.cos(p.rot * 2)); c.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); c.restore(); }
+      else if (p.kind === 'smoke') { c.globalAlpha = a * 0.75; c.beginPath(); c.arc(p.x, p.y, p.size * (1 + f * 1.6), 0, TAU); c.fill(); }
+      else if (p.kind === 'drop') { c.strokeStyle = p.color; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025); c.stroke(); }
+      else { c.beginPath(); c.arc(p.x, p.y, p.size * (1 - f * 0.6), 0, TAU); c.fill(); }
+    }
+    c.globalAlpha = 1;
+  }
+  const CONFETTI = ['#FF6B3D', '#FFC83D', '#2F6BFF', '#1FA866', '#E23D7A', '#7A5CFF'];
+
+  // Spelscenen: canvas (skarp på mobil), partiklar, skakningar, slow motion vid träff,
+  // flytande texter och osynliga markörer så att rätt svar kan visas efteråt
+  function gameStage(scene) {
+    const k = gameKit(scene), W = k.w, H = k.h;
+    scene.innerHTML = '';
+    const world = document.createElement('div'); world.className = 'g-world';
+    const cv = document.createElement('canvas'); cv.className = 'g-canvas';
+    world.appendChild(cv); scene.appendChild(world);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const S = { k, c, W, H, world, t: 0, parts: [], texts: [], shakeA: 0, slow: 0, lv: G ? G.idx : 0 };
+    S.shake = a => { if (!reduced) S.shakeA = Math.max(S.shakeA, a); };
+    S.hitstop = s => { S.slow = Math.max(S.slow, s); };
+    S.emit = (kind, x, y, n, o = {}) => {
+      for (let i = 0; i < n; i++) {
+        const a = (o.angle ?? -Math.PI / 2) + (Math.random() - 0.5) * (o.spread ?? TAU), sp = (o.speed ?? 120) * (0.4 + Math.random() * 0.8);
+        S.parts.push({ kind, x, y, vx: Math.cos(a) * sp + (o.vx || 0), vy: Math.sin(a) * sp + (o.vy || 0), g: o.g ?? 300, drag: o.drag ?? 1.5,
+          life: 0, max: (o.life ?? 0.7) * (0.7 + Math.random() * 0.6), size: (o.size ?? 5) * (0.6 + Math.random() * 0.8),
+          color: Array.isArray(o.color) ? pick(o.color) : (o.color || '#fff'), rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 12 });
+      }
+      if (S.parts.length > 500) S.parts.splice(0, S.parts.length - 500);
+    };
+    // Rätt svar: konfetti, stjärnor och en flytande text
+    S.cheer = (x, y, text = '+1') => {
+      S.emit('conf', x, y, 26, { speed: 260, g: 420, drag: 1.2, life: 1.2, size: 9, color: CONFETTI });
+      S.emit('star', x, y, 8, { speed: 170, g: 120, life: 0.8, size: 8, color: '#FFC83D' });
+      S.float(x, y - 20, text);
+    };
+    S.float = (x, y, text, color = '#FFB703') => S.texts.push({ x, y, text, color, life: 0 });
+    S.bonus = (x, y) => {
+      G.bonus = (G.bonus || 0) + 1;
+      S.emit('star', x, y, 10, { speed: 150, g: 60, life: 0.7, size: 7, color: ['#FFC83D', '#FFF3B0'] });
+      S.float(x, y - 10, '+★'); sfx.bonus();
+    };
+    S.marker = v => { const m = document.createElement('i'); m.className = 'g-mark'; m.dataset.v = v; world.appendChild(m); return m; };
+    S.place = (m, x, y) => { m.style.transform = `translate(${(x - 20).toFixed(1)}px, ${(y - 20).toFixed(1)}px)`; };
+    S.isAnswer = m => m.classList.contains('correct-was');
+    S.run = (update, draw) => k.loop(dt => {
+      let d = dt;
+      if (S.slow > 0) { S.slow -= dt; d = dt * 0.12; }
+      S.t += d;
+      update(d);
+      for (const p of S.parts) {
+        p.life += d; p.vx -= p.vx * p.drag * d; p.vy -= p.vy * p.drag * d; p.vy += p.g * d;
+        p.x += p.vx * d; p.y += p.vy * d; p.rot += p.vr * d;
+      }
+      S.parts = S.parts.filter(p => p.life < p.max);
+      for (const x of S.texts) x.life += d;
+      S.texts = S.texts.filter(x => x.life < 1.1);
+      if (S.shakeA > 0.3) {
+        world.style.transform = `translate(${((Math.random() - 0.5) * S.shakeA).toFixed(1)}px, ${((Math.random() - 0.5) * S.shakeA).toFixed(1)}px)`;
+        S.shakeA *= Math.pow(0.002, dt);
+      } else if (S.shakeA) { S.shakeA = 0; world.style.transform = ''; }
+      c.clearRect(0, 0, W, H);
+      draw(c, d);
+      drawParts(c, S.parts);
+      for (const x of S.texts) {
+        const f = x.life / 1.1;
+        c.globalAlpha = 1 - f * f;
+        label(c, x.text, x.x, x.y - 46 * Math.sqrt(f), 22 + 10 * Math.sin(Math.min(1, f * 5) * Math.PI / 2) * (1 - f), x.color, '#fff', 6);
+        c.globalAlpha = 1;
+      }
+      // Bonusstjärnor under rundan
+      if (G && G.bonus) {
+        rrect(c, W - 62, H - 34, 54, 26, 13); c.fillStyle = 'rgba(27,36,64,0.55)'; c.fill();
+        c.fillStyle = '#FFC83D'; starPath(c, W - 46, H - 21, 8); c.fill();
+        label(c, String(G.bonus), W - 24, H - 21, 16, '#fff', null);
+      }
+      return true;
+    });
+    return S;
+  }
+
+  // Landskapet i Plutt flyger och Fånga talet: himmel, sol med strålar, berg, två lager
+  // kullar med träd och blommor, gräs och moln och fåglar som driver förbi
+  function outdoors(W, H, groundY, seed) {
+    const rnd2 = seededRand(seed);
+    const sky = bake(W, H, c => {
+      const g = c.createLinearGradient(0, 0, 0, groundY);
+      g.addColorStop(0, '#4FAEFF'); g.addColorStop(0.65, '#A6DDFF'); g.addColorStop(1, '#E4F6FF');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    });
+    const land = bake(W, H, c => {
+      // Berg långt bort
+      c.fillStyle = '#B7D4F0';
+      c.beginPath(); c.moveTo(0, groundY - 40);
+      const peaks = [[0.08, 92], [0.26, 64], [0.45, 104], [0.66, 70], [0.85, 96], [1.02, 60]];
+      for (const [fx, hgt] of peaks) { c.lineTo(fx * W - 40, groundY - 50); c.lineTo(fx * W, groundY - 50 - hgt * 0.7); }
+      c.lineTo(W, groundY - 40); c.lineTo(W, groundY); c.lineTo(0, groundY); c.fill();
+      c.fillStyle = '#F4FAFF';
+      for (const [fx, hgt] of peaks) { const px = fx * W, py = groundY - 50 - hgt * 0.7; c.beginPath(); c.moveTo(px, py); c.lineTo(px - 12, py + 13); c.lineTo(px - 3, py + 9); c.lineTo(px + 3, py + 14); c.lineTo(px + 11, py + 12); c.fill(); }
+      const hill = (y0, amp, f, ph, top, bot, edge) => {
+        const g = c.createLinearGradient(0, y0 - amp, 0, groundY + 10);
+        g.addColorStop(0, top); g.addColorStop(1, bot);
+        c.fillStyle = g; c.beginPath(); c.moveTo(0, H);
+        const ys = [];
+        for (let x = 0; x <= W + 8; x += 8) { const y = y0 + Math.sin(x * f + ph) * amp + Math.sin(x * f * 2.7 + ph * 3) * amp * 0.35; ys.push([x, y]); c.lineTo(x, y); }
+        c.lineTo(W, H); c.closePath(); c.fill();
+        c.strokeStyle = edge; c.lineWidth = 3; c.beginPath(); ys.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+        return ys;
+      };
+      const back = hill(groundY - 46, 12, 0.012, seed, '#A8E6A4', '#74C77C', '#C6F2BF');
+      // Träd på den bakre kullen
+      for (let i = 0; i < 4; i++) {
+        const [x, y] = back[Math.floor((0.1 + rnd2() * 0.8) * (back.length - 1))], s = 0.7 + rnd2() * 0.5;
+        c.fillStyle = '#8B5A2B'; c.fillRect(x - 2.5 * s, y - 16 * s, 5 * s, 18 * s);
+        c.fillStyle = '#2E8B4A';
+        for (const [dx, dy, r] of [[0, -26, 12], [-8, -19, 9], [8, -19, 9]]) { c.beginPath(); c.arc(x + dx * s, y + dy * s, r * s + 2, 0, TAU); c.fill(); }
+        c.fillStyle = '#48B060';
+        for (const [dx, dy, r] of [[0, -27, 11], [-8, -20, 8], [8, -20, 8]]) { c.beginPath(); c.arc(x + dx * s, y + dy * s, r * s, 0, TAU); c.fill(); }
+        c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.arc(x - 3 * s, y - 31 * s, 4 * s, 0, TAU); c.fill();
+      }
+      const front = hill(groundY - 16, 6, 0.02, seed * 2, '#7ED88B', '#4DB865', '#A2EEA8');
+      // Gräset längst fram med strån och blommor
+      const g = c.createLinearGradient(0, groundY, 0, H);
+      g.addColorStop(0, '#46BE60'); g.addColorStop(1, '#2C9A4A');
+      c.fillStyle = g; c.fillRect(0, groundY, W, H - groundY);
+      c.fillStyle = '#5ED277'; c.fillRect(0, groundY, W, 4);
+      c.fillStyle = '#3AA855';
+      for (let x = 2; x < W; x += 7) { const hgt = 5 + rnd2() * 6; c.beginPath(); c.moveTo(x - 2.5, groundY + 2); c.lineTo(x + (rnd2() - 0.5) * 3, groundY - hgt); c.lineTo(x + 2.5, groundY + 2); c.fill(); }
+      const petals = ['#fff', '#FFD84D', '#FF8FB8', '#B79CFF'];
+      for (let i = 0; i < Math.round(W / 26); i++) {
+        const x = rnd2() * W, y = rnd2() < 0.5 ? groundY + 6 + rnd2() * (H - groundY - 10) : front[Math.floor(rnd2() * (front.length - 1))][1] + 6;
+        c.fillStyle = pick(petals);
+        for (let p = 0; p < 5; p++) { const a = p * TAU / 5; c.beginPath(); c.arc(x + Math.cos(a) * 3, y + Math.sin(a) * 3, 2.4, 0, TAU); c.fill(); }
+        c.fillStyle = '#FFB703'; c.beginPath(); c.arc(x, y, 1.8, 0, TAU); c.fill();
+      }
+    });
+    const drift = [0, 1, 2].map(i => ({ x: rnd2() * W, y: 24 + i * 34 + rnd2() * 10, s: 16 + rnd2() * 10, v: 5 + rnd2() * 8 }));
+    const birds = [{ x: -40, y: 50, v: 34, ph: 0 }, { x: -64, y: 62, v: 34, ph: 1.4 }];
+    return {
+      back(c, t, dt) {
+        c.drawImage(sky, 0, 0, W, H);
+        // Solen med långsamt snurrande strålar
+        const sx = W - 46, sy = 44;
+        c.save(); c.translate(sx, sy); c.rotate(t * 0.15);
+        c.fillStyle = 'rgba(255, 236, 140, 0.35)';
+        for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); c.beginPath(); c.moveTo(0, -30); c.lineTo(7, -58); c.lineTo(-7, -58); c.fill(); }
+        c.restore();
+        const sg = c.createRadialGradient(sx - 6, sy - 6, 3, sx, sy, 24);
+        sg.addColorStop(0, '#FFF8CF'); sg.addColorStop(0.6, '#FFD84D'); sg.addColorStop(1, '#FFB703');
+        c.fillStyle = 'rgba(255, 216, 77, 0.28)'; c.beginPath(); c.arc(sx, sy, 32 + Math.sin(t * 2) * 2, 0, TAU); c.fill();
+        c.fillStyle = sg; c.beginPath(); c.arc(sx, sy, 23, 0, TAU); c.fill();
+        for (const d of drift) {
+          d.x += d.v * dt; if (d.x - d.s * 2 > W) d.x = -d.s * 2;
+          c.globalAlpha = 0.85; drawCloud(c, d.x, d.y, d.s, { edge: false, shade: '#E2F0FC' }); c.globalAlpha = 1;
+        }
+        for (const b of birds) {
+          b.x += b.v * dt; if (b.x > W + 60) b.x = -60 - Math.random() * 200;
+          const flap = Math.sin(t * 9 + b.ph) * 4;
+          c.strokeStyle = '#33415C'; c.lineWidth = 2; c.lineCap = 'round';
+          c.beginPath(); c.moveTo(b.x - 7, b.y - flap); c.quadraticCurveTo(b.x - 3, b.y - 3, b.x, b.y); c.quadraticCurveTo(b.x + 3, b.y - 3, b.x + 7, b.y - flap); c.stroke();
+        }
+        c.drawImage(land, 0, 0, W, H);
+      }
+    };
+  }
+
   // ☁️ Plutt flyger: håll in (mellanslag eller fingret) för att spänna gummibandet, släpp för att flyga.
-  // Riktig kastfysik med tyngdkraft. Den streckade banan räknas fram med samma fysik,
-  // så den visar exakt var Plutt landar.
+  // Riktig kastfysik med tyngdkraft och ibland vind. Den streckade banan räknas med samma
+  // fysik (och vet var molnen kommer att vara), så den visar exakt var Plutt landar.
+  // Senare i rundan rör sig molnen och det blåser. Bonusstjärnor i luften kan plockas.
   function playFly(scene, task, done) {
-    const k = gameKit(scene), W = k.w, H = k.h, groundY = H - 30, G_ = 1650;
-    // Slangbellan: två käppar och ett gummiband
+    const S = gameStage(scene), k = S.k, W = S.W, H = S.H, groundY = H - 28, GRAV = 1650, lv = S.lv;
+    const land = outdoors(W, H, groundY, 7 + lv);
     const P1 = [44, groundY - 66], P2 = [92, groundY - 66], rest = [68, groundY - 46];
-    scene.innerHTML = `${OUTDOORS}
-      <svg class="g-path" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d=""/><circle r="10"/></svg>
-      <svg class="g-sling" viewBox="0 0 ${W} ${H}" aria-hidden="true">
-        <path class="wood" d="M${rest[0]},${groundY + 4} L${rest[0]},${groundY - 30} L${P1[0]},${P1[1]} M${rest[0]},${groundY - 30} L${P2[0]},${P2[1]}"/>
-        <path class="band back" d=""/></svg>
-      ${task.opts.map(v => `<div class="g-target cloud" data-v="${v}"><span>${v}</span></div>`).join('')}
-      <div class="g-power" aria-hidden="true"><i></i></div>`;
-    const rig = pluttRig(scene);
-    scene.insertAdjacentHTML('beforeend', `<svg class="g-sling front" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="band" d=""/></svg>`);
-    k.hint('Håll in <b>mellanslag</b> eller <b>fingret</b>. Den streckade banan visar var Plutt landar. Släpp när den pekar på rätt moln!');
-    const bar = $('.g-power i', scene), path = $('.g-path path', scene), mark = $('.g-path circle', scene);
-    const bands = $$('.g-sling .band', scene);
-    const clouds = $$('.cloud', scene).map((el, i) => ({ el, v: +el.dataset.v, x: [0.4, 0.66, 0.9][i] * W, y: [86, 112, 86][i], dy: 0, dv: 0 }));
-    // Generöst: landar fötterna någonstans ovanpå molnet räknas det
+    const move = lv >= 3 ? (lv >= 6 ? 26 : 16) : 0;
+    const wind = lv >= 5 && Math.random() < 0.7 ? (Math.random() < 0.5 ? -1 : 1) * (50 + Math.random() * 70) : 0;
+    const clouds = task.opts.map((v, i) => ({ v, bx: [0.4, 0.66, 0.9][i] * W, y: [88, 116, 88][i], ph: i * 2.1, sq: 1, sqv: 0, dy: 0, dv: 0, state: '', mark: S.marker(v) }));
+    // Molnen gungar upp och ner, och i sidled bara så mycket som får plats i bild
+    const cloudX = (c, t) => c.bx + Math.sin(t * 0.9 + c.ph) * Math.max(0, Math.min(move * 0.6, W - 46 - c.bx));
+    const cloudY = (c, t) => c.y + Math.cos(t * 0.9 + c.ph) * move;
+    const stars = range(1, lv >= 2 ? 2 : 1).map(() => ({ x: 130 + Math.random() * (W - 190), y: 40 + Math.random() * 26, got: false, ph: Math.random() * 6 }));
+    const rig = pluttRig(S.world);
+    S.world.insertAdjacentHTML('beforeend', `<svg class="g-sling front" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="band" d=""/></svg>`);
+    const frontBand = $('.g-sling .band', S.world);
+    k.hint(wind ? `Det blåser ${wind > 0 ? 'åt höger →' : '← åt vänster'}! Banan visar ändå var Plutt landar.`
+      : move ? 'Molnen rör sig! Titta på banan och släpp när den pekar på rätt moln.'
+      : 'Håll in <b>mellanslag</b> eller <b>fingret</b>. Banan visar var Plutt landar. Släpp när den pekar på rätt moln!');
     const half = 50;
-    const topOf = c => c.y + c.dy - 20; // där fötterna landar på molnet
-    let state = 'ready', t = 0, power = 0, waitUntil = 0, landed = null, held = false;
-    let pocket = [...rest], pv = [0, 0]; // gummibandets mitt och dess fart (fjäder när det släpps)
-    // Lagom högt kast så att Plutt stannar i bild, och längre ju mer kraft
+    let state = 'drop', power = 0, chargeT = 0, waitUntil = 0, landed = null, held = false, rain = 0;
+    let pocket = [...rest], pv = [0, 0], preview = null;
     const launchV = p => [30 + p * 430, -(790 + 50 * p)];
     // Följ en bana tills den landar på ett moln, på marken eller åker ut ur bild
-    const simulate = (x, y, vx, vy, out) => {
+    const simulate = (x, y, vx, vy, t0, pts) => {
       const dt = 1 / 60;
-      for (let i = 0; i < 240; i++) {
-        const py = y; vy += G_ * dt; x += vx * dt; y += vy * dt;
-        if (out) out.push(x, y);
-        if (vy > 0) for (const c of clouds) { const top = c.y - 20; if (py < top && y >= top && Math.abs(x - c.x) < half) return { cloud: c, x, y: top }; }
-        if (y >= groundY) return { ground: true, x, y: groundY };
-        if (x > W + 40) return { out: true, x, y };
+      for (let i = 0; i < 260; i++) {
+        const py = y; vx += wind * dt; vy += GRAV * dt; x += vx * dt; y += vy * dt;
+        if (pts && i % 3 === 0) pts.push([x, y]);
+        if (vy > 0) for (const c of clouds) { const tt = t0 + i * dt, top = cloudY(c, tt) - 20; if (py < top && y >= top && Math.abs(x - cloudX(c, tt)) < half) return { cloud: c, x, y: top }; }
+        if (y >= groundY) return { x, y: groundY };
+        if (x > W + 40 || x < -40) return { out: true, x, y };
       }
       return { out: true, x, y };
     };
-    const drawPath = () => {
-      if (power < 0.02) { path.setAttribute('d', ''); mark.style.opacity = 0; return; }
-      // Banan räknas för fötterna men ritas genom Plutts mage
-      const pts = [], [vx, vy] = launchV(power), end = simulate(rig.x, rig.y, vx, vy, pts);
-      let d = `M${rig.x.toFixed(1)},${(rig.y - 18).toFixed(1)}`;
-      for (let i = 0; i < pts.length; i += 4) d += ` L${pts[i].toFixed(1)},${(pts[i + 1] - 18).toFixed(1)}`;
-      path.setAttribute('d', d);
-      mark.setAttribute('cx', end.x.toFixed(1)); mark.setAttribute('cy', (end.y - 6).toFixed(1));
-      mark.style.opacity = end.out ? 0 : 1;
-      mark.classList.toggle('on', !!end.cloud);
-    };
-    const drawBand = () => {
-      const d1 = `M${P1[0]},${P1[1]} Q${pocket[0] - 8},${pocket[1] + 6} ${pocket[0]},${pocket[1]}`;
-      const d2 = `M${pocket[0]},${pocket[1]} Q${pocket[0] + 8},${pocket[1] + 6} ${P2[0]},${P2[1]}`;
-      bands[0].setAttribute('d', d1); bands[1].setAttribute('d', d2);
-    };
     const reset = () => {
-      state = 'ready'; power = 0; bar.style.width = '0%';
-      rig.ground = groundY; rig.x = rest[0]; rig.y = rest[1] + 14; rig.rot = 0; rig.vx = rig.vy = 0;
-      drawPath(); rig.look(1);
+      state = 'drop'; power = 0; rig.ground = groundY; rig.x = rest[0]; rig.y = -40; rig.vy = 0; rig.rot = 0; rig.vx = 0; rig.look(1); preview = null;
     };
-    reset(); rig.y = -40; rig.vy = 0; state = 'drop'; // Plutt ramlar ner i slangbellan i början
-    k.loop(dt => {
-      t += dt;
-      clouds.forEach((c, i) => {
+    reset();
+    const charge = () => { held = true; if (state !== 'ready') return; state = 'charge'; chargeT = 0; sfx.tick(); };
+    const release = () => {
+      held = false;
+      if (state !== 'charge') return;
+      [rig.vx, rig.vy] = launchV(power);
+      state = 'fly'; preview = null;
+      rig.squash(-3.5); sfx.whoosh();
+      S.emit('smoke', rig.x, rig.y - 10, 6, { speed: 60, g: -20, life: 0.5, size: 6, color: '#fff' });
+      pv = [(rest[0] - pocket[0]) * 16, (rest[1] - pocket[1]) * 16]; // bandet slår tillbaka
+    };
+    const landOn = c => {
+      landed = c; state = 'over'; preview = null;
+      c.sqv -= Math.min(6, rig.vy / 120); c.dv += rig.vy * 0.25;
+      rig.squash(Math.min(5, rig.vy / 110)); rig.rot = 0; rig.vx = rig.vy = 0; rig.y = cloudY(c, S.t) - 20;
+      const x = cloudX(c, S.t);
+      S.emit('smoke', x, cloudY(c, S.t) - 10, 10, { speed: 110, g: 40, life: 0.6, size: 7, color: '#fff' });
+      S.hitstop(0.07); S.shake(5); sfx.boing();
+      const right = c.v === task.ans;
+      c.state = right ? 'right' : 'wrong';
+      if (right) { S.cheer(x, cloudY(c, S.t) - 30); rig.mood('yay', 2200); }
+      else { rig.mood('oh', 2200); rain = 1.6; }
+      done(right, c.mark);
+    };
+    S.run(dt => {
+      const t = S.t;
+      for (const c of clouds) {
         c.dv += (-c.dy * 120 - c.dv * 7) * dt; c.dy += c.dv * dt;
-        k.at(c.el, c.x - 40, c.y - 26 + c.dy + Math.sin(t * 1.4 + i * 2) * 2.5);
-      });
+        c.sqv += ((1 - c.sq) * 260 - c.sqv * 10) * dt; c.sq += c.sqv * dt;
+        S.place(c.mark, cloudX(c, t), cloudY(c, t));
+      }
       if (state === 'drop') {
-        rig.vy += G_ * dt; rig.y += rig.vy * dt;
+        rig.vy += GRAV * dt; rig.y += rig.vy * dt;
         if (rig.y >= rest[1] + 14) { rig.y = rest[1] + 14; rig.squash(2.5); state = 'ready'; if (held) charge(); }
       } else if (state === 'charge') {
-        power = 1 - Math.abs(((t * 0.6) % 2) - 1);
-        bar.style.width = (power * 100) + '%';
+        chargeT += dt;
+        power = 1 - Math.abs(((chargeT * 0.6) % 2) - 1);
         rig.x = rest[0] - power * 24; rig.y = rest[1] + 14 + power * 10;
-        rig.sq += (1 - power * 0.18 - rig.sq) * 0.3; rig.sqv = 0; // tryckt mot bandet
-        drawPath();
+        rig.sq += (1 - power * 0.18 - rig.sq) * 0.3; rig.sqv = 0;
+        const pts = [], end = simulate(rig.x, rig.y, ...launchV(power), t, pts);
+        preview = { pts, end };
       } else if (state === 'fly' || state === 'fall') {
         const py = rig.y;
-        rig.vy += G_ * dt; rig.x += rig.vx * dt; rig.y += rig.vy * dt;
-        // Lutar sig i flygriktningen och sträcks ut av farten
-        rig.rot = clamp(Math.atan2(rig.vy, Math.max(80, rig.vx)) * 40, -40, 55);
+        rig.vx += wind * dt; rig.vy += GRAV * dt; rig.x += rig.vx * dt; rig.y += rig.vy * dt;
+        rig.rot = clamp(Math.atan2(rig.vy, Math.max(80, Math.abs(rig.vx))) * 40, -40, 55);
+        if (Math.random() < 0.6) S.emit('smoke', rig.x - rig.vx * 0.02, rig.y - 28, 1, { speed: 10, g: 0, life: 0.45, size: 4, color: 'rgba(255,255,255,0.9)' });
+        for (const s of stars) if (!s.got && Math.hypot(s.x - rig.x, s.y - (rig.y - 30)) < 32) { s.got = true; S.bonus(s.x, s.y); }
         if (state === 'fly' && rig.vy > 0) {
-          const c = clouds.find(c => py < topOf(c) && rig.y >= topOf(c) && Math.abs(rig.x - c.x) < half);
-          if (c) {
-            // Landar på molnet: molnet sjunker och fjädrar, Plutt trycks ihop
-            landed = c; c.dv += rig.vy * 0.25; rig.squash(Math.min(5, rig.vy / 110)); rig.rot = 0;
-            rig.y = topOf(c); rig.vx = 0; rig.vy = 0; state = 'over';
-            path.setAttribute('d', ''); mark.style.opacity = 0;
-            const right = c.v === task.ans;
-            c.el.classList.add(right ? 'right' : 'wrong');
-            if (right) { puff(scene, c.x, c.y - 10, 8, 'star'); rig.mood('yay', 2000); sfx.pop(); }
-            else { rig.mood('oh', 2000); }
-            done(right, c.el);
-            return true;
-          }
+          const c = clouds.find(c => py < cloudY(c, t) - 20 && rig.y >= cloudY(c, t) - 20 && Math.abs(rig.x - cloudX(c, t)) < half);
+          if (c) { landOn(c); return; }
         }
         if (rig.y >= groundY && rig.vy > 0) {
           // För kort: studsar på gräset och dammar
-          rig.y = groundY; puff(scene, rig.x, groundY - 4, 5);
-          if (state === 'fly') { state = 'fall'; rig.mood('oh', 1500); k.hint('För kort! Håll lite längre och försök igen.'); }
+          rig.y = groundY; S.emit('smoke', rig.x, groundY - 2, 8, { speed: 90, angle: -Math.PI / 2, spread: 2.4, g: 60, life: 0.5, size: 6, color: '#E9F7E0' });
+          if (state === 'fly') { state = 'fall'; rig.mood('oh', 1500); S.shake(4); k.hint('För kort! Håll lite längre och försök igen.'); }
           if (rig.vy > 160) { rig.squash(Math.min(4, rig.vy / 150)); rig.vy *= -0.35; rig.vx *= 0.55; sfx.tick(); }
           else { rig.vy = 0; rig.vx = 0; rig.rot = 0; state = 'wait'; waitUntil = performance.now() + 700; }
         }
-        if (rig.x > W + 50 && state !== 'wait') { state = 'wait'; waitUntil = performance.now() + 500; k.hint('För långt! Släpp lite tidigare och försök igen.'); }
+        if ((rig.x > W + 50 || rig.x < -50) && state !== 'wait') { state = 'wait'; waitUntil = performance.now() + 500; k.hint(rig.x > 0 ? 'För långt! Släpp lite tidigare och försök igen.' : 'Oj, vinden tog dig! Försök igen.'); }
       } else if (state === 'over' && landed) {
-        // Glad: små skutt på molnet. Annars sitter han kvar och gungar med.
-        rig.y = topOf(landed) + (landed.v === task.ans ? -Math.abs(Math.sin(t * 7)) * 16 : 0);
-      } else if (state === 'wait' && performance.now() > waitUntil) {
-        reset(); rig.y = -40; state = 'drop';
-      }
+        rig.x = cloudX(landed, t);
+        rig.y = cloudY(landed, t) - 20 + landed.dy + (landed.state === 'right' ? -Math.abs(Math.sin(t * 7)) * 16 : 0);
+        if (rain > 0) {
+          rain -= dt;
+          S.emit('drop', rig.x + (Math.random() - 0.5) * 60, cloudY(landed, t) + 14, 1, { angle: Math.PI / 2, spread: 0.1, speed: 160, g: 500, drag: 0, life: 0.5, color: '#6FA8DC' });
+        }
+      } else if (state === 'wait' && performance.now() > waitUntil) reset();
       // Gummibandet: följer Plutt när han spänner, fjädrar annars mot vila
       if (state === 'charge' || state === 'ready') { pocket = [rig.x - 6, rig.y - 10]; pv = [0, 0]; }
       else {
         pv[0] += ((rest[0] - pocket[0]) * 420 - pv[0] * 9) * dt; pv[1] += ((rest[1] - pocket[1]) * 420 - pv[1] * 9) * dt;
         pocket[0] += pv[0] * dt; pocket[1] += pv[1] * dt;
       }
-      drawBand();
+      frontBand.setAttribute('d', `M${pocket[0].toFixed(1)},${pocket[1].toFixed(1)} Q${(pocket[0] + 8).toFixed(1)},${(pocket[1] + 6).toFixed(1)} ${P2[0]},${P2[1]}`);
       rig.update(dt);
-      return true;
+    }, (c, dt) => {
+      const t = S.t;
+      land.back(c, t, dt);
+      // Vinden: små streck som blåser förbi
+      if (wind && Math.random() < 0.3) S.emit('smoke', wind > 0 ? -5 : W + 5, 20 + Math.random() * (groundY - 60), 1, { angle: wind > 0 ? 0 : Math.PI, spread: 0.1, speed: 160, g: 0, drag: 0, life: 2.2, size: 1.6, color: 'rgba(255,255,255,0.8)' });
+      // Bonusstjärnor
+      for (const s of stars) {
+        if (s.got) continue;
+        const pul = 1 + Math.sin(t * 5 + s.ph) * 0.12;
+        c.fillStyle = 'rgba(255, 216, 77, 0.3)'; c.beginPath(); c.arc(s.x, s.y, 16 * pul, 0, TAU); c.fill();
+        c.fillStyle = '#FFC83D'; c.strokeStyle = '#E09A00'; c.lineWidth = 2;
+        starPath(c, s.x, s.y + Math.sin(t * 2 + s.ph) * 3, 11 * pul, Math.sin(t * 1.5 + s.ph) * 0.3); c.fill(); c.stroke();
+      }
+      // Molnen med talen
+      for (const cl of clouds) {
+        const x = cloudX(cl, t), y = cloudY(cl, t) + cl.dy;
+        c.save(); c.translate(x, y + 18); c.scale(1 / cl.sq, cl.sq); c.translate(-x, -(y + 18));
+        const ans = S.isAnswer(cl.mark) || cl.state === 'right';
+        if (ans) { c.shadowColor = 'rgba(255, 200, 61, 0.95)'; c.shadowBlur = 22; }
+        drawCloud(c, x, y, 40, cl.state === 'wrong' ? { edge: '#7C8797', shade: '#AEB7C4', body: '#CDD4DE' } : ans ? { edge: '#E0A100', shade: '#FFE9A6', body: '#FFF8DA' } : {});
+        c.shadowBlur = 0;
+        label(c, String(cl.v), x, y - 2, 26, '#1B2440', null);
+        c.restore();
+      }
+      // Slangbellan: trä med ådring och den bakre halvan av gummibandet
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      const wood = (w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(rest[0], groundY + 4); c.lineTo(rest[0], groundY - 30); c.lineTo(P1[0], P1[1]); c.moveTo(rest[0], groundY - 30); c.lineTo(P2[0], P2[1]); c.stroke(); };
+      wood(12, '#5E3A17'); wood(8, '#A0682F'); wood(3, 'rgba(255, 220, 170, 0.45)');
+      c.strokeStyle = '#9E1450'; c.lineWidth = 5;
+      c.beginPath(); c.moveTo(P1[0], P1[1]); c.quadraticCurveTo(pocket[0] - 8, pocket[1] + 6, pocket[0], pocket[1]); c.stroke();
+      // Banan: prickar som marscherar, och en ring där Plutt landar
+      if (preview) {
+        const off = Math.floor(t * 14) % 2;
+        preview.pts.forEach(([x, y], i) => {
+          if ((i + off) % 2) return;
+          c.fillStyle = 'rgba(255,255,255,0.95)'; c.beginPath(); c.arc(x, y - 18, Math.max(1.8, 4 - i * 0.04), 0, TAU); c.fill();
+        });
+        const e = preview.end;
+        if (!e.out) {
+          c.strokeStyle = e.cloud ? '#FF6B3D' : 'rgba(255,255,255,0.8)'; c.lineWidth = 3.5;
+          c.beginPath(); c.ellipse(e.x, e.y - 4, 13 + Math.sin(t * 8) * 2, 6, 0, 0, TAU); c.stroke();
+        }
+      }
+      // Kraftmätaren
+      rrect(c, 12, 12, 120, 16, 8); c.fillStyle = 'rgba(255,255,255,0.75)'; c.fill();
+      if (power > 0.01 && (state === 'charge' || state === 'fly')) {
+        const g = c.createLinearGradient(14, 0, 130, 0); g.addColorStop(0, '#1FA866'); g.addColorStop(0.5, '#FFC83D'); g.addColorStop(1, '#FF6B3D');
+        rrect(c, 14, 14, 116 * power, 12, 6); c.fillStyle = g; c.fill();
+      }
+      if (wind) {
+        rrect(c, 12, 34, 78, 22, 11); c.fillStyle = 'rgba(27,36,64,0.5)'; c.fill();
+        label(c, wind > 0 ? 'Vind →' : '← Vind', 51, 45, 14, '#fff', null);
+      }
     });
-    // Håller man in medan Plutt är på väg tillbaka börjar laddningen när han landar
-    const charge = () => { held = true; if (state !== 'ready') return; state = 'charge'; t = 0; sfx.tick(); };
-    const release = () => {
-      held = false;
-      if (state !== 'charge') return;
-      [rig.vx, rig.vy] = launchV(power);
-      state = 'fly'; path.setAttribute('d', ''); mark.style.opacity = 0;
-      rig.squash(-3.5); sfx.whoosh();
-      pv = [(rest[0] - pocket[0]) * 14, (rest[1] - pocket[1]) * 14]; // bandet slår tillbaka
-    };
     k.on(document, 'keydown', e => { if (isSpace(e)) { e.preventDefault(); if (!e.repeat) charge(); } });
     k.on(document, 'keyup', e => { if (isSpace(e)) { e.preventDefault(); release(); } });
     k.on(scene, 'pointerdown', e => { e.preventDefault(); charge(); });
@@ -4026,34 +4280,30 @@
     k.on(window, 'pointercancel', release);
   }
 
-  // 🧺 Fånga talet: talen hänger i små fallskärmar högst upp en stund och singlar sedan ner.
-  // Flytta Plutt med pilarna eller fingret och fånga rätt tal i korgen.
+  // 🧺 Fånga talet: talen hänger i fallskärmar en stund och singlar sedan ner som pendlar.
+  // Flytta Plutt med pilarna eller fingret och fånga rätt tal. Gyllene stjärnor ger bonus,
+  // och Plutt kan hoppa (mellanslag, pil upp eller ett snabbt tryck ovanför honom).
   function playCatch(scene, task, done) {
-    const k = gameKit(scene), W = k.w, H = k.h, groundY = H - 26;
-    scene.innerHTML = OUTDOORS;
-    const rig = pluttRig(scene);
+    const S = gameStage(scene), k = S.k, W = S.W, H = S.H, groundY = H - 26, lv = S.lv;
+    const land = outdoors(W, H, groundY, 3 + lv);
+    const rig = pluttRig(S.world);
     rig.el.classList.add('catcher');
     rig.el.insertAdjacentHTML('beforeend', '<span class="basket" aria-hidden="true">🧺</span>');
     rig.x = W / 2; rig.y = groundY; rig.ground = groundY;
-    k.hint('Flytta Plutt med <b>pilarna</b> eller <b>fingret</b> och fånga rätt tal i korgen!');
-    let target = null, left = false, right = false, wrongs = 0, state = 'play', t = 0;
-    const lanes = shuffle([0.17, 0.5, 0.83]), colors = shuffle(['#FF6B3D', '#2F6BFF', '#1FA866']);
-    const items = task.opts.map((v, i) => {
-      const el = document.createElement('div');
-      el.className = 'g-target fall chute waiting'; el.dataset.v = v;
-      el.style.setProperty('--c', colors[i]);
-      el.innerHTML = `<i class="canopy"></i><i class="lines"></i><span>${v}</span>`;
-      scene.appendChild(el);
-      // Varje tal väntar en stund (lite olika länge) innan det börjar falla
-      return { v, el, bx: lanes[i] * W, x: lanes[i] * W, y: 84, vx: 0, vy: 0, rot: 0, spin: 0, g: 150 + Math.random() * 40,
-        wait: 1.6 + i * 1.1, ph: Math.random() * 6, mode: 'chute' };
-    });
-    const respawn = it => {
-      it.bx = it.x = (0.12 + Math.random() * 0.76) * W; it.y = 84; it.vy = 0; it.wait = 0.8; it.mode = 'chute';
-      it.el.classList.add('waiting');
-    };
-    k.loop(dt => {
-      t += dt;
+    k.hint('Flytta Plutt med <b>pilarna</b> eller <b>fingret</b> och fånga rätt tal i korgen! Hoppa efter stjärnorna med <b>mellanslag</b>.');
+    let target = null, left = false, right = false, wrongs = 0, state = 'play', dizzy = 0, starT = 2.5;
+    // Senare i rundan faller talen fortare och ibland kommer ett extra fel tal
+    const values = lv >= 5 ? [...task.opts, pick(task.opts.filter(v => v !== task.ans))] : [...task.opts];
+    const lanes = shuffle(values.length === 4 ? [0.13, 0.38, 0.62, 0.87] : [0.17, 0.5, 0.83]);
+    const colors = shuffle(['#FF6B3D', '#2F6BFF', '#1FA866', '#E23D7A']);
+    const gBase = 150 + Math.min(8, lv) * 9;
+    const items = values.map((v, i) => ({ v, bx: lanes[i] * W, x: lanes[i] * W, y: 84, vy: 0, vx: 0, ang: 0, av: 0, rot: 0, spin: 0,
+      wait: 1.5 + i * 1.0 - Math.min(0.6, lv * 0.08), ph: Math.random() * 6, mode: 'wait', color: colors[i], landT: 0, mark: S.marker(v) }));
+    const goldStars = [];
+    const respawn = it => { it.bx = it.x = (0.12 + Math.random() * 0.76) * W; it.y = 84; it.vy = 0; it.ang = 0; it.av = 0; it.wait = 0.8; it.mode = 'wait'; };
+    const jump = () => { if (state === 'play') rig.hop(-560); };
+    S.run(dt => {
+      const t = S.t;
       // Plutt springer med acceleration och friktion och lutar sig åt det håll han springer
       let ax;
       if (state !== 'play') ax = -rig.vx * 10;
@@ -4064,176 +4314,356 @@
       if (rig.x < 32 || rig.x > W - 32) { rig.x = clamp(rig.x, 32, W - 32); rig.vx = 0; }
       rig.lean = clamp(rig.vx * 0.035, -14, 14);
       if (Math.abs(rig.vx) > 40) rig.look(Math.sign(rig.vx));
-      // Små skutt när han springer fort
-      if (state === 'play' && Math.abs(rig.vx) > 220 && rig.y >= rig.ground) rig.hop(-120);
+      const wasUp = rig.y < rig.ground - 1;
       rig.physics(dt);
+      if (wasUp && rig.y >= rig.ground) S.emit('smoke', rig.x, groundY, 6, { speed: 70, angle: -Math.PI / 2, spread: 2.6, g: 40, life: 0.45, size: 5, color: '#EAF7E4' });
+      if (state === 'play' && Math.abs(rig.vx) > 200 && Math.random() < 0.25) S.emit('smoke', rig.x - Math.sign(rig.vx) * 14, groundY - 2, 1, { speed: 30, angle: -Math.PI / 2, spread: 1, g: 0, life: 0.4, size: 4, color: '#EAF7E4' });
       rig.update(dt);
+      if (dizzy > 0) dizzy -= dt;
       const basketY = rig.y - 30;
       for (const it of items) {
         if (it.mode === 'gone') continue;
-        if (it.mode === 'chute' && it.wait > 0) {
-          it.wait -= dt;
-          k.at(it.el, it.x - 36, it.y - 76, `rotate(${Math.sin(t * 2.4 + it.ph) * 6}deg)`);
-          continue;
-        }
-        if (it.mode === 'chute') {
-          it.el.classList.remove('waiting');
-          // Fallskärm: tyngdkraft minus luftmotstånd ger en lugn toppfart, och den singlar fram och tillbaka
-          it.vy += (it.g - it.vy * 1.9) * dt; it.y += it.vy * dt;
-          it.x = it.bx + Math.sin(t * 1.7 + it.ph) * 12;
-          it.rot = Math.cos(t * 1.7 + it.ph) * 9;
+        if (it.mode === 'wait') {
+          it.wait -= dt; it.ang = Math.sin(t * 2.4 + it.ph) * 0.12;
+          if (it.wait <= 0) it.mode = 'fall';
+        } else if (it.mode === 'fall') {
+          // Fallskärm: tyngdkraft minus luftmotstånd ger en lugn toppfart. Den pendlar som en gunga.
+          it.vy += (gBase - it.vy * 1.9) * dt; it.y += it.vy * dt;
+          const drift = Math.sin(t * 0.8 + it.ph) * 26;
+          it.av += (-it.ang * 9 - it.av * 1.2 + Math.cos(t * 1.7 + it.ph) * 1.2) * dt; it.ang += it.av * dt;
+          it.x += ((it.bx + drift) - it.x) * Math.min(1, dt * 2) + it.ang * 18 * dt;
           if (state === 'play' && it.y + 24 >= basketY && it.y < basketY + 22 && Math.abs(it.x - rig.x) < 42) {
             if (it.v === task.ans) {
-              // Fångad! Talet åker ner i korgen och Plutt hoppar av glädje
               it.mode = 'gone'; state = 'over';
-              it.el.classList.add('right', 'caught');
-              k.at(it.el, rig.x - 36, basketY - 60, 'scale(0.6)');
-              rig.hop(-420); rig.mood('yay', 2000); puff(scene, rig.x, basketY - 10, 7, 'star'); sfx.pop();
-              done(wrongs === 0, it.el);
+              rig.hop(-420); rig.mood('yay', 2200); rig.squash(2.5); sfx.pop();
+              S.hitstop(0.06); S.shake(3); S.cheer(rig.x, basketY - 10);
+              done(wrongs === 0, it.mark);
               continue;
             }
-            // Fel tal: det studsar av Plutts huvud och flyger iväg
+            // Fel tal: det studsar av Plutts huvud och han ser stjärnor en stund
             it.mode = 'bounce'; wrongs++;
-            it.vy = -320; it.vx = (it.x >= rig.x ? 1 : -1) * (140 + Math.random() * 80); it.spin = it.vx * 3;
-            it.el.classList.add('wrong'); rig.mood('oh'); rig.squash(2); sfx.wrong();
+            it.vy = -330; it.vx = (it.x >= rig.x ? 1 : -1) * (140 + Math.random() * 80); it.spin = it.vx * 0.05;
+            rig.mood('oh', 1400); rig.squash(2.5); sfx.wrong(); S.shake(6); dizzy = 1.3;
+            S.emit('star', rig.x, rig.y - 66, 5, { speed: 90, g: 100, life: 0.5, size: 5, color: '#FFC83D' });
             talk(`Oj, det var ${it.v}. Fånga rätt tal!`, 'oops');
-            if (wrongs >= 2) { state = 'over'; done(false, it.el); }
+            if (wrongs >= 2) { state = 'over'; done(false, it.mark); }
           }
-          if (it.y + 24 >= groundY) {
-            // Missat: landar i gräset, puffar och kommer tillbaka högst upp
-            puff(scene, it.x, groundY - 4, 4);
-            respawn(it);
-          }
+          if (it.y + 24 >= groundY) { it.mode = 'land'; it.landT = 0; it.y = groundY - 24; S.emit('smoke', it.x, groundY, 6, { speed: 60, angle: -Math.PI / 2, spread: 2.4, g: 30, life: 0.5, size: 5, color: '#EAF7E4' }); }
         } else if (it.mode === 'bounce') {
-          it.vy += 1100 * dt; it.x += it.vx * dt; it.y += it.vy * dt; it.rot += it.spin * dt;
-          if (it.y > H + 80 || it.x < -80 || it.x > W + 80) { it.mode = 'gone'; it.el.style.opacity = 0; }
+          it.vy += 1100 * dt; it.x += it.vx * dt; it.y += it.vy * dt; it.rot += it.spin * dt * 60;
+          if (it.y > H + 80 || it.x < -80 || it.x > W + 80) it.mode = 'gone';
+        } else if (it.mode === 'land') {
+          it.landT += dt;
+          if (it.landT > 0.9 && state === 'play') respawn(it);
         }
-        k.at(it.el, it.x - 36, it.y - 76, `rotate(${it.rot.toFixed(1)}deg)`);
+        S.place(it.mark, it.x, it.y);
       }
-      return true;
+      // Gyllene bonusstjärnor faller ibland
+      starT -= dt;
+      if (state === 'play' && lv >= 1 && starT <= 0) { starT = 3 + Math.random() * 2.5; goldStars.push({ x: 30 + Math.random() * (W - 60), y: -16, vy: 90 + lv * 6, rot: 0, alive: true }); }
+      for (const s of goldStars) {
+        if (!s.alive) continue;
+        s.vy += 60 * dt; s.y += s.vy * dt; s.rot += dt * 3;
+        if (state === 'play' && Math.abs(s.x - rig.x) < 34 && s.y > rig.y - 80 && s.y < rig.y) { s.alive = false; S.bonus(s.x, s.y); }
+        if (s.y > groundY) { s.alive = false; S.emit('star', s.x, groundY - 4, 4, { speed: 60, g: 80, life: 0.4, size: 4, color: '#FFE38A' }); }
+      }
+    }, (c, dt) => {
+      const t = S.t;
+      land.back(c, t, dt);
+      for (const s of goldStars) {
+        if (!s.alive) continue;
+        c.fillStyle = 'rgba(255, 216, 77, 0.35)'; c.beginPath(); c.arc(s.x, s.y, 15, 0, TAU); c.fill();
+        c.fillStyle = '#FFC83D'; c.strokeStyle = '#E09A00'; c.lineWidth = 2; starPath(c, s.x, s.y, 11, s.rot); c.fill(); c.stroke();
+      }
+      for (const it of items) {
+        if (it.mode === 'gone') continue;
+        const ans = S.isAnswer(it.mark);
+        c.save(); c.translate(it.x, it.y); c.rotate(it.mode === 'bounce' ? it.rot : it.ang);
+        if (it.mode === 'land') c.globalAlpha = clamp(1.4 - it.landT * 1.6, 0, 1);
+        // Fallskärmen (försvinner när talet studsar iväg, viker ihop sig när det landar)
+        if (it.mode !== 'bounce') {
+          const fold = it.mode === 'land' ? clamp(it.landT * 3, 0, 1) : 0;
+          c.save(); c.translate(fold * 26, fold * 40); c.rotate(fold * 1.2);
+          c.strokeStyle = 'rgba(40, 50, 80, 0.55)'; c.lineWidth = 1.2;
+          c.beginPath(); for (const sx of [-30, -10, 10, 30]) { c.moveTo(sx, -50); c.lineTo(sx * 0.2, -20); } c.stroke();
+          c.beginPath(); c.moveTo(-34, -50); c.quadraticCurveTo(-34, -86, 0, -86); c.quadraticCurveTo(34, -86, 34, -50);
+          for (let i = 0; i < 4; i++) c.quadraticCurveTo(25 - i * 17, -44, 17 - i * 17, -50);
+          c.closePath();
+          c.fillStyle = it.color; c.fill();
+          c.save(); c.clip();
+          c.fillStyle = 'rgba(255,255,255,0.9)';
+          for (const sx of [-25, 9]) { c.beginPath(); c.moveTo(sx, -90); c.lineTo(sx + 16, -90); c.lineTo(sx + 12, -40); c.lineTo(sx + 4, -40); c.fill(); }
+          c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(-40, -56, 80, 10);
+          c.restore();
+          c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 2; c.stroke();
+          c.restore();
+        }
+        // Talet i en blank kula
+        const g = c.createRadialGradient(-8, -8, 3, 0, 0, 26);
+        g.addColorStop(0, '#fff'); g.addColorStop(0.65, '#FFF6D6'); g.addColorStop(1, '#FFE08A');
+        if (ans) { c.shadowColor = 'rgba(255, 200, 61, 1)'; c.shadowBlur = 18; }
+        c.fillStyle = g; c.beginPath(); c.arc(0, 0, 24, 0, TAU); c.fill(); c.shadowBlur = 0;
+        c.lineWidth = 4; c.strokeStyle = ans ? '#FFB703' : it.color; c.stroke();
+        c.rotate(-(it.mode === 'bounce' ? it.rot : it.ang));
+        label(c, String(it.v), 0, 0, 22, '#1B2440', null);
+        c.restore();
+      }
+      // Yr i huvudet: små stjärnor som snurrar runt Plutt
+      if (dizzy > 0) {
+        for (let i = 0; i < 3; i++) {
+          const a = S.t * 7 + i * TAU / 3;
+          c.globalAlpha = Math.min(1, dizzy * 2); c.fillStyle = '#FFC83D';
+          starPath(c, rig.x + Math.cos(a) * 22, rig.y - 74 + Math.sin(a) * 6, 6, a); c.fill();
+        }
+        c.globalAlpha = 1;
+      }
     });
     const key = (e, down) => {
       if (e.key === 'ArrowLeft') { left = down; target = null; e.preventDefault(); }
       if (e.key === 'ArrowRight') { right = down; target = null; e.preventDefault(); }
+      if (down && (e.key === 'ArrowUp' || isSpace(e))) { e.preventDefault(); if (!e.repeat) jump(); }
     };
     k.on(document, 'keydown', e => key(e, true));
     k.on(document, 'keyup', e => key(e, false));
-    const follow = e => { const r = scene.getBoundingClientRect(); target = e.clientX - r.left; };
-    k.on(scene, 'pointerdown', e => { e.preventDefault(); follow(e); });
+    const follow = e => { const r = scene.getBoundingClientRect(); target = e.clientX - r.left; return e.clientY - r.top; };
+    k.on(scene, 'pointerdown', e => {
+      e.preventDefault();
+      const y = follow(e);
+      // Tryck ovanför Plutt = hoppa
+      const r = scene.getBoundingClientRect();
+      if (y < rig.y - 90 && Math.abs(e.clientX - r.left - rig.x) < 60) jump();
+    });
     k.on(scene, 'pointermove', follow);
   }
 
-  // 🎯 Kasta prick: en burkpyramid för varje tal på tivolit. Dra bollen bakåt, sikta och släpp
-  // (eller pilarna och mellanslag). Bollen far iväg med tyngdkraft och blir mindre ju längre
-  // bort den kommer. Träffar man rätt rasar pyramiden och burkarna studsar på golvet.
+  // 🎯 Kasta prick: ett tivolistånd med en burkpyramid (sex burkar) för varje tal. Dra bollen
+  // bakåt i slangbellan, sikta och släpp (eller pilarna och mellanslag). Bollen blir mindre ju
+  // längre bort den kommer. Rätt pyramid rasar och burkarna studsar, fel pyramid gungar.
+  // Senare i rundan glider hyllan fram och tillbaka, och ballonger ger bonus.
   function playThrow(scene, task, done) {
-    const k = gameKit(scene), W = k.w, H = k.h;
-    const px = [0.2, 0.5, 0.8].map(f => f * W), base = 150; // underkant för pyramidernas nedersta rad
-    const floor = H - 40, GB = 900;
-    const can = (x, y) => `<i class="mini-can" style="left:${x}px;top:${y}px"></i>`;
-    scene.innerHTML = `<i class="g-tent"></i><i class="g-bunting"></i><div class="shelf" style="top:${base}px"></div>
-      ${task.opts.map((v, i) => `<div class="pyr" data-v="${v}" style="left:${px[i] - 42}px;top:${base - 104}px">
-        <span class="g-tag">${v}</span>${can(4, 66)}${can(44, 66)}${can(24, 28)}</div>`).join('')}
-      <i class="g-counter"></i>
-      <svg class="g-path" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d=""/><circle r="10"/></svg>
-      <span class="g-ball"><i></i></span>`;
-    const rig = pluttRig(scene);
-    rig.x = 44; rig.y = H - 14; rig.ground = H - 14; rig.look(1);
-    k.hint('Dra bollen <b>bakåt</b>, sikta och släpp! (Eller <b>pilarna</b> och <b>mellanslag</b>.)');
-    const ball = $('.g-ball', scene), path = $('.g-path path', scene), mark = $('.g-path circle', scene), pyrs = $$('.pyr', scene);
-    const bx = W / 2, by = H - 52;
-    let state = 'ready', drag = null, angle = 0, power = 0, t = 0, trailT = 0;
-    const b = { x: bx, y: by, vx: 0, vy: 0, spin: 0, s: 1 };
-    const flying = []; // burkar som rasar
-    // Bollen blir mindre ju längre bort (högre upp) den kommer
-    const depth = y => 1 - 0.45 * clamp((by - y) / (by - base + 40), 0, 1);
-    const drawBall = () => k.at(ball, b.x - 20, b.y - 20, `scale(${(depth(b.y) * b.s).toFixed(3)}) rotate(${b.spin.toFixed(0)}deg)`);
-    const hitIndex = (x, y) => px.findIndex(p => Math.abs(x - p) < 44 && y > base - 110 && y < base + 4);
-    // Siktet: bollens bana med samma fysik, fram till hyllan
-    const showAim = (vx, vy) => {
-      if (Math.hypot(vx, vy) < 60) { path.setAttribute('d', ''); mark.style.opacity = 0; return; }
-      let x = bx, y = by, d = `M${x},${y}`;
-      const dt = 1 / 60;
-      for (let i = 0; i < 40; i++) {
-        vy += GB * dt; x += vx * dt; y += vy * dt;
-        d += ` L${x.toFixed(1)},${y.toFixed(1)}`;
-        if (hitIndex(x, y) >= 0 || y < base - 110 || x < 0 || x > W) break;
+    const S = gameStage(scene), k = S.k, W = S.W, H = S.H, lv = S.lv;
+    const base = 172, floor = H - 40, GB = 900, CW = 24, CH = 26;
+    const bx = W / 2, by = H - 58;
+    // Senare i rundan går hyllan som ett rullband: pyramiderna åker in bakom draperiet och kommer ut på andra sidan
+    const belt = lv >= 3 ? (lv >= 6 ? 34 : 20) : 0;
+    const stall = bake(W, H, c => {
+      // Bakvägg av brädor med stjärnor
+      const g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#6B3A8C'); g.addColorStop(1, '#3F2257');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = 'rgba(255,255,255,0.05)';
+      for (let x = 0; x < W; x += 28) c.fillRect(x, 0, 2, H);
+      for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(255, 230, 150, ${0.15 + Math.random() * 0.25})`; starPath(c, Math.random() * W, 50 + Math.random() * 110, 2 + Math.random() * 3); c.fill(); }
+    });
+    const curtains = bake(W, H, c => {
+      const drape = (x0, dir) => {
+        const dg = c.createLinearGradient(x0, 0, x0 + dir * 34, 0);
+        dg.addColorStop(0, '#B5172F'); dg.addColorStop(0.5, '#E23D3D'); dg.addColorStop(1, '#8E1022');
+        c.fillStyle = dg; c.beginPath(); c.moveTo(x0, 0); c.lineTo(x0 + dir * 40, 0); c.quadraticCurveTo(x0 + dir * 14, H * 0.45, x0 + dir * 20, H); c.lineTo(x0, H); c.fill();
+      };
+      drape(0, 1); drape(W, -1);
+    });
+    // Framför burkarna: randigt tak med bågar, hyllan och disken
+    const stallTop = bake(W, H, c => {
+      const n = Math.ceil(W / 40);
+      for (let i = 0; i < n; i++) {
+        c.fillStyle = i % 2 ? '#FFF4E4' : '#E23D3D';
+        c.beginPath(); c.moveTo(i * 40, 0); c.lineTo(i * 40 + 40, 0); c.lineTo(i * 40 + 40, 30); c.arc(i * 40 + 20, 30, 20, 0, Math.PI); c.fill();
       }
-      path.setAttribute('d', d);
-      mark.setAttribute('cx', x.toFixed(1)); mark.setAttribute('cy', y.toFixed(1));
-      mark.style.opacity = hitIndex(x, y) >= 0 ? 1 : 0;
-      mark.classList.add('on');
+      c.fillStyle = 'rgba(0,0,0,0.15)'; c.fillRect(0, 0, W, 6);
+      // Hyllan av trä med ådring och skugga
+      c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(36, base + 14, W - 72, 8);
+      const sg = c.createLinearGradient(0, base, 0, base + 16);
+      sg.addColorStop(0, '#D99256'); sg.addColorStop(1, '#8B4E22');
+      c.fillStyle = sg; rrect(c, 30, base, W - 60, 16, 4); c.fill();
+      c.strokeStyle = 'rgba(80, 40, 10, 0.35)'; c.lineWidth = 1;
+      for (let x = 44; x < W - 60; x += 46) { c.beginPath(); c.moveTo(x, base + 4); c.quadraticCurveTo(x + 14, base + 8, x + 30, base + 5); c.stroke(); }
+      // Disken längst fram
+      const cg = c.createLinearGradient(0, floor, 0, H);
+      cg.addColorStop(0, '#E0A56B'); cg.addColorStop(0.15, '#C9864B'); cg.addColorStop(1, '#8F5527');
+      c.fillStyle = cg; c.fillRect(0, floor, W, H - floor);
+      c.fillStyle = 'rgba(0,0,0,0.12)';
+      for (let x = 0; x < W; x += 54) c.fillRect(x, floor + 8, 2, H - floor);
+      c.fillStyle = '#F2C08A'; c.fillRect(0, floor, W, 4);
+    });
+    const px = [0.2, 0.5, 0.8].map(f => f * W);
+    // Sex burkar: 3 längst ner, 2 i mitten och 1 överst
+    const LAYOUT = [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1], [0, 2]];
+    const pyrs = task.opts.map((v, i) => ({ v, i, ang: 0, av: 0, sign: 0, signV: 0, state: '', mark: S.marker(v),
+      cans: LAYOUT.map(([cx, row]) => ({ dx: cx * (CW + 2), dy: -(row + 1) * CH, free: false, x: 0, y: 0, vx: 0, vy: 0, rot: 0, av: 0, life: 0 })) }));
+    const rig = pluttRig(S.world);
+    rig.x = 40; rig.y = H - 12; rig.ground = H - 12; rig.look(1);
+    k.hint(belt ? 'Burkarna åker på ett rullband! Dra bollen <b>bakåt</b>, sikta och släpp i rätt ögonblick.' : 'Dra bollen <b>bakåt</b>, sikta och släpp! (Eller <b>pilarna</b> och <b>mellanslag</b>.)');
+    let state = 'ready', drag = null, angle = 0, power = 0, aim = null;
+    const b = { x: bx, y: by, vx: 0, vy: 0, spin: 0, s: 1, hidden: false };
+    const balloons = [];
+    let balloonT = lv >= 2 ? 1.5 : 1e9;
+    const depth = y => 1 - 0.45 * clamp((by - y) / (by - base + 40), 0, 1);
+    const pyrX = (p, t) => (belt ? -50 + (((px[p.i] + 50 + t * belt) % (W + 100)) + (W + 100)) % (W + 100) : px[p.i]);
+    const hitIndex = (x, y, t) => pyrs.findIndex(p => p.state !== 'down' && Math.abs(x - pyrX(p, t)) < 40 && y > base - 3 * CH - 6 && y < base + 4);
+    const simulate = (vx, vy, t0) => {
+      let x = bx, y = by; const pts = []; const dt = 1 / 60;
+      for (let i = 0; i < 50; i++) {
+        vy += GB * dt; x += vx * dt; y += vy * dt; pts.push([x, y]);
+        if (hitIndex(x, y, t0 + i * dt) >= 0 || y < base - 3 * CH - 6 || x < 0 || x > W) return { pts, hit: hitIndex(x, y, t0 + i * dt) >= 0 };
+      }
+      return { pts, hit: false };
     };
-    const hideAim = () => { path.setAttribute('d', ''); mark.style.opacity = 0; };
-    const resetBall = () => { b.x = bx; b.y = by; b.vx = b.vy = 0; b.spin = 0; b.s = 1; ball.style.opacity = 1; };
-    resetBall();
-    // Träff: varje burk får egen fart och snurr, faller, studsar på golvet och tonar bort
-    const tumble = (pyr, hx) => {
-      const pr = pyr.getBoundingClientRect(), sr = scene.getBoundingClientRect();
-      $$('.mini-can', pyr).forEach(c => {
-        const cr = c.getBoundingClientRect();
-        const x = cr.left - sr.left, y = cr.top - sr.top;
-        scene.appendChild(c); c.style.left = '0px'; c.style.top = '0px';
-        flying.push({ el: c, x, y, vx: (x + 18 - hx) * 5 + b.vx * 0.25 + (Math.random() - 0.5) * 80, vy: -(260 + Math.random() * 180),
-          rot: 0, av: (Math.random() - 0.5) * 900, life: 0 });
-      });
-      $('.g-tag', pyr).classList.add('pop');
-      const [cx, cy] = [pr.left + pr.width / 2, pr.top + pr.height / 2];
-      burst(cx, cy, 46);
-      sfx.clank(); setTimeout(() => sfx.streak(), 160);
+    const showAim = (vx, vy) => { aim = Math.hypot(vx, vy) < 60 ? null : { vx, vy }; };
+    const resetBall = () => { b.x = bx; b.y = by; b.vx = b.vy = 0; b.spin = 0; b.s = 1; b.hidden = false; };
+    const knock = (p, hx) => {
+      const x0 = pyrX(p, S.t);
+      for (const cn of p.cans) {
+        cn.free = true; cn.x = x0 + cn.dx; cn.y = base + cn.dy + CH / 2;
+        cn.vx = (cn.x - hx) * 5 + b.vx * 0.3 + (Math.random() - 0.5) * 90; cn.vy = -(220 + Math.random() * 220) + cn.dy * 2;
+        cn.av = (Math.random() - 0.5) * 14;
+      }
+      p.state = 'down'; p.signV += 9;
     };
-    k.loop(dt => {
-      t += dt;
+    S.run(dt => {
+      const t = S.t;
       rig.physics(dt); rig.update(dt);
-      // Burkarna: tyngdkraft, studs mot golvet och friktion
-      for (const f of flying) {
-        f.life += dt; f.vy += 1300 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.av * dt;
-        if (f.y + 38 > floor && f.vy > 0) { f.y = floor - 38; f.vy *= -0.38; f.vx *= 0.7; f.av *= 0.6; if (Math.abs(f.vy) > 80) sfx.tick(); }
-        f.el.style.transform = `translate(${f.x.toFixed(1)}px, ${f.y.toFixed(1)}px) rotate(${f.rot.toFixed(0)}deg)`;
-        f.el.style.opacity = clamp(2 - f.life, 0, 1);
+      for (const p of pyrs) {
+        p.av += (-p.ang * 160 - p.av * 6) * dt; p.ang += p.av * dt;
+        p.signV += (-p.sign * 40 - p.signV * 2.5) * dt; p.sign += p.signV * dt;
+        S.place(p.mark, pyrX(p, t), base - 50);
+        for (const cn of p.cans) {
+          if (!cn.free) continue;
+          cn.life += dt; cn.vy += 1300 * dt; cn.x += cn.vx * dt; cn.y += cn.vy * dt; cn.rot += cn.av * dt;
+          // Studsar på hyllan medan de är ovanför den, och sedan på disken
+          if (cn.vy > 0 && cn.y + CH / 2 > base && cn.y + CH / 2 < base + 18 && cn.x > 30 && cn.x < W - 30 && cn.life < 0.8) { cn.y = base - CH / 2; cn.vy *= -0.3; cn.vx *= 0.8; cn.av *= 0.7; }
+          if (cn.vy > 0 && cn.y + CH / 2 > floor + 6) { cn.y = floor + 6 - CH / 2; cn.vy *= -0.4; cn.vx *= 0.7; cn.av *= 0.6; if (Math.abs(cn.vy) > 90) sfx.tick(); }
+        }
+      }
+      // Ballonger som svävar upp och kan träffas för bonus
+      balloonT -= dt;
+      if (balloonT <= 0 && state !== 'over') { balloonT = 4 + Math.random() * 3; balloons.push({ x: Math.random() < 0.5 ? 50 : W - 50, y: H + 30, vx: (Math.random() - 0.5) * 30, col: pick(['#FF5C8A', '#4DA6FF', '#4DD28A', '#FFB13D']), alive: true, ph: Math.random() * 6 }); }
+      for (const bl of balloons) {
+        if (!bl.alive) continue;
+        bl.y -= 34 * dt; bl.x += (bl.vx + Math.sin(t * 2 + bl.ph) * 14) * dt;
+        if (bl.y < -40) bl.alive = false;
+        if ((state === 'fly') && Math.hypot(b.x - bl.x, b.y - bl.y) < 26) {
+          bl.alive = false; S.bonus(bl.x, bl.y); sfx.pop();
+          S.emit('conf', bl.x, bl.y, 12, { speed: 160, g: 300, life: 0.7, size: 6, color: [bl.col, '#fff'] });
+        }
       }
       if (state === 'fly' || state === 'after') {
-        b.vy += GB * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.spin += b.vx * dt * 2.2;
-        trailT += dt;
-        if (state === 'fly' && trailT > 0.03) { trailT = 0; puff(scene, b.x, b.y, 1, 'trail'); }
+        b.vy += GB * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.spin += b.vx * dt * 0.04;
+        if (state === 'fly' && Math.random() < 0.7) S.emit('smoke', b.x, b.y, 1, { speed: 10, g: 0, life: 0.35, size: 6 * depth(b.y), color: 'rgba(255,255,255,0.7)' });
         if (state === 'fly') {
-          const i = hitIndex(b.x, b.y);
+          const i = hitIndex(b.x, b.y, t);
           if (i >= 0) {
-            const pyr = pyrs[i], right = +pyr.dataset.v === task.ans;
+            const p = pyrs[i], right = p.v === task.ans;
+            S.hitstop(0.08); sfx.clank();
             if (right) {
-              pyr.classList.add('right'); tumble(pyr, b.x);
-              b.vx *= 0.25; b.vy = 120; rig.hop(-460); rig.mood('yay', 2000);
+              knock(p, b.x); S.shake(8); S.cheer(pyrX(p, t), base - 70);
+              b.vx *= 0.25; b.vy = 120; rig.hop(-480); rig.mood('yay', 2200);
+              setTimeout(() => sfx.streak(), 140);
             } else {
               // Studsar mot fel pyramid: burkarna gungar och bollen far tillbaka
-              pyr.classList.add('wrong', 'wobble'); sfx.clank();
+              p.state = 'wrong'; p.av += (b.x < pyrX(p, t) ? 1 : -1) * 4; p.signV += 4; S.shake(4);
               b.vx *= -0.4; b.vy = Math.abs(b.vy) * 0.3 + 160; rig.mood('oh', 1800);
             }
-            state = 'after'; done(right, pyr);
-          } else if (b.x < -30 || b.x > W + 30 || b.y > H + 30 || b.y < -120) {
-            state = 'wait'; ball.style.opacity = 0; rig.mood('oh');
+            state = 'after'; done(right, p.mark);
+          } else if (b.x < -30 || b.x > W + 30 || b.y > H + 30 || b.y < -60) {
+            state = 'wait'; b.hidden = true; rig.mood('oh');
             k.hint('Miss! Försök igen.');
-            setTimeout(() => { if (k.dead) return; resetBall(); drawBall(); state = 'ready'; }, 500);
+            setTimeout(() => { if (k.dead) return; resetBall(); state = 'ready'; }, 500);
           }
         }
-        if (state === 'after' && b.y > floor - 10 && b.vy > 0) { b.y = floor - 10; b.vy *= -0.45; b.vx *= 0.7; }
-        drawBall();
+        if (state === 'after' && b.y > floor && b.vy > 0) { b.y = floor; b.vy *= -0.45; b.vx *= 0.7; }
       }
-      return true;
+    }, c => {
+      const t = S.t;
+      c.drawImage(stall, 0, 0, W, H);
+      // Ljusslinga som blinkar
+      c.strokeStyle = 'rgba(40, 20, 50, 0.6)'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(0, 52); for (let x = 0; x <= W; x += 10) c.lineTo(x, 52 + Math.sin(x / W * Math.PI * 3) * 6); c.stroke();
+      for (let x = 12, i = 0; x < W; x += 26, i++) {
+        const y = 55 + Math.sin(x / W * Math.PI * 3) * 6, on = (Math.floor(t * 3) + i) % 3 !== 0, col = ['#FFE14D', '#FF7AB6', '#7FD6FF'][i % 3];
+        if (on) { c.fillStyle = col + '55'; c.beginPath(); c.arc(x, y, 8, 0, TAU); c.fill(); }
+        c.fillStyle = on ? col : '#5A4A66'; c.beginPath(); c.arc(x, y, 3.6, 0, TAU); c.fill();
+      }
+      // Ballonger bakom hyllan
+      for (const bl of balloons) {
+        if (!bl.alive) continue;
+        c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(bl.x, bl.y + 16); c.quadraticCurveTo(bl.x - 6, bl.y + 30, bl.x, bl.y + 42); c.stroke();
+        const g = c.createRadialGradient(bl.x - 5, bl.y - 6, 2, bl.x, bl.y, 18);
+        g.addColorStop(0, '#fff'); g.addColorStop(0.3, bl.col); g.addColorStop(1, bl.col);
+        c.fillStyle = g; c.beginPath(); c.ellipse(bl.x, bl.y, 13, 16, 0, 0, TAU); c.fill();
+        c.fillStyle = '#FFC83D'; starPath(c, bl.x, bl.y, 5); c.fill();
+      }
+      // Pyramiderna med skylt och burkar
+      const drawCan = (x, y, rot, wrong) => {
+        c.save(); c.translate(x, y); c.rotate(rot);
+        const g = c.createLinearGradient(-CW / 2, 0, CW / 2, 0);
+        if (wrong) { g.addColorStop(0, '#6E6E78'); g.addColorStop(0.35, '#B8B8C2'); g.addColorStop(1, '#5A5A64'); }
+        else { g.addColorStop(0, '#A81E2A'); g.addColorStop(0.35, '#FF7A7A'); g.addColorStop(0.6, '#E23D3D'); g.addColorStop(1, '#8E1622'); }
+        rrect(c, -CW / 2, -CH / 2, CW, CH, 4); c.fillStyle = g; c.fill();
+        c.fillStyle = wrong ? '#D9D9DE' : '#FFF6E0'; c.fillRect(-CW / 2, -3, CW, 7);
+        c.fillStyle = wrong ? '#9A9AA4' : '#FFC83D'; starPath(c, 0, 0.5, 3); c.fill();
+        c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(-CW / 2 + 4, -CH / 2 + 3, 3, CH - 6);
+        c.fillStyle = '#C9CDD6'; c.beginPath(); c.ellipse(0, -CH / 2, CW / 2 - 1, 3, 0, 0, TAU); c.fill();
+        c.restore();
+      };
+      for (const p of pyrs) {
+        const x0 = pyrX(p, t), ans = S.isAnswer(p.mark);
+        // Skylten hänger i två rep och gungar
+        c.save(); c.translate(x0, 60); c.rotate(p.sign * 0.06 + Math.sin(t * 1.3 + p.i) * 0.02);
+        c.strokeStyle = '#E8D3A8'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-14, -20); c.lineTo(-14, 0); c.moveTo(14, -20); c.lineTo(14, 0); c.stroke();
+        if (ans || p.state === 'down') { c.shadowColor = 'rgba(255, 200, 61, 1)'; c.shadowBlur = 18; }
+        rrect(c, -26, 0, 52, 30, 7); c.fillStyle = p.state === 'down' || ans ? '#FFE08A' : '#FFF6E6'; c.fill(); c.shadowBlur = 0;
+        c.strokeStyle = '#B8742F'; c.lineWidth = 3; c.stroke();
+        label(c, String(p.v), 0, 15, 21, '#1B2440', null);
+        c.restore();
+        if (p.state === 'down') continue;
+        c.save(); c.translate(x0, base); c.rotate(p.ang * 0.12);
+        for (const cn of p.cans) drawCan(cn.dx, cn.dy + CH / 2, 0, p.state === 'wrong');
+        c.restore();
+      }
+      for (const p of pyrs) for (const cn of p.cans) if (cn.free) { c.globalAlpha = clamp(2.2 - cn.life, 0, 1); drawCan(cn.x, cn.y, cn.rot, false); c.globalAlpha = 1; }
+      c.drawImage(curtains, 0, 0, W, H);
+      c.drawImage(stallTop, 0, 0, W, H);
+      // Siktet: prickar längs bollens bana fram till hyllan
+      if (aim && (state === 'ready' || state === 'charge')) {
+        const sim = simulate(aim.vx, aim.vy, t);
+        sim.pts.forEach(([x, y], i) => { if (i % 2) return; c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(x, y, Math.max(1.5, 3.6 - i * 0.05), 0, TAU); c.fill(); });
+        const [ex, ey] = sim.pts[sim.pts.length - 1];
+        if (sim.hit) { c.strokeStyle = '#FFC83D'; c.lineWidth = 3; c.beginPath(); c.arc(ex, ey, 9 + Math.sin(t * 8) * 2, 0, TAU); c.stroke(); }
+      }
+      // Slangbellan längst fram: två stolpar och ett gummiband runt bollen
+      const post = x => { c.strokeStyle = '#5E3A17'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, H - 4); c.lineTo(x, by - 10); c.stroke(); c.strokeStyle = '#A0682F'; c.lineWidth = 5; c.stroke(); };
+      post(bx - 30); post(bx + 30);
+      const band = state === 'ready' ? [b.x, b.y + 10] : [bx, by + 6];
+      c.strokeStyle = '#9E1450'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(bx - 30, by - 8); c.lineTo(band[0], band[1]); c.lineTo(bx + 30, by - 8); c.stroke();
+      // Bollen: badboll med glans som snurrar och blir mindre på avstånd
+      if (!b.hidden) {
+        const r = 19 * depth(b.y) * b.s;
+        c.save(); c.translate(b.x, b.y); c.rotate(b.spin);
+        const cols = ['#FF5C5C', '#fff', '#2F6BFF', '#fff', '#FFC83D', '#fff'];
+        cols.forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r, i * TAU / 6, (i + 1) * TAU / 6); c.fill(); });
+        c.rotate(-b.spin);
+        const gl = c.createRadialGradient(-r * 0.35, -r * 0.4, 1, 0, 0, r);
+        gl.addColorStop(0, 'rgba(255,255,255,0.8)'); gl.addColorStop(0.35, 'rgba(255,255,255,0)'); gl.addColorStop(1, 'rgba(0,0,0,0.25)');
+        c.fillStyle = gl; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+        c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 1.5; c.stroke();
+        c.restore();
+      }
     });
-    drawBall();
-    const throwIt = (vx, vy) => { state = 'fly'; hideAim(); b.x = bx; b.y = by; b.vx = vx; b.vy = vy; b.s = 1; sfx.whoosh(); rig.look(Math.sign(vx) || 1); };
     k.on(scene, 'pointerdown', e => { if (state !== 'ready') return; e.preventDefault(); drag = { x: e.clientX, y: e.clientY }; scene.setPointerCapture?.(e.pointerId); });
     k.on(scene, 'pointermove', e => {
       if (!drag || state !== 'ready') return;
       const dx = drag.x - e.clientX, dy = drag.y - e.clientY;
-      // Bollen dras bakåt som i ett gummiband och trycks ihop lite
-      b.x = bx - dx * 0.25; b.y = by - dy * 0.25; b.s = 1 - Math.min(0.15, Math.hypot(dx, dy) / 900); drawBall();
+      // Bollen dras bakåt i gummibandet och trycks ihop lite
+      b.x = bx - clamp(dx * 0.25, -40, 40); b.y = by - clamp(dy * 0.25, -40, 10); b.s = 1 - Math.min(0.15, Math.hypot(dx, dy) / 900);
       showAim(dx * 6, dy * 6);
     });
+    const throwIt = (vx, vy) => { state = 'fly'; aim = null; b.x = bx; b.y = by; b.vx = vx; b.vy = vy; b.s = 1; sfx.whoosh(); rig.look(Math.sign(vx) || 1); };
     k.on(scene, 'pointerup', e => {
       if (!drag || state !== 'ready') return;
       const dx = drag.x - e.clientX, dy = drag.y - e.clientY; drag = null;
-      if (Math.hypot(dx, dy) < 15) { resetBall(); drawBall(); hideAim(); return; }
+      if (Math.hypot(dx, dy) < 15) { resetBall(); aim = null; return; }
       let vx = dx * 6, vy = dy * 6;
       const sp = Math.hypot(vx, vy), max = 1050;
       if (sp > max) { vx *= max / sp; vy *= max / sp; }
@@ -4244,7 +4674,7 @@
       if (state !== 'ready' && state !== 'charge') return;
       if (e.key === 'ArrowLeft') { angle = Math.max(-0.9, angle - 0.08); keyAim(); e.preventDefault(); }
       if (e.key === 'ArrowRight') { angle = Math.min(0.9, angle + 0.08); keyAim(); e.preventDefault(); }
-      if (isSpace(e)) { e.preventDefault(); if (!e.repeat && state === 'ready') { state = 'charge'; t = 0; chargeTick(); } }
+      if (isSpace(e)) { e.preventDefault(); if (!e.repeat && state === 'ready') { state = 'charge'; chargeTick(); } }
     });
     k.on(document, 'keyup', e => {
       if (!isSpace(e) || state !== 'charge') return;
@@ -4252,13 +4682,14 @@
       const sp = 300 + power * 650;
       throwIt(Math.sin(angle) * sp, -Math.cos(angle) * sp);
     });
-    // Laddning med mellanslag körs med en egen timer så att huvudloopen får fortsätta
+    // Laddning med mellanslag: siktet växer och krymper tills man släpper
     const chargeTick = () => {
       const start = performance.now();
       const step = () => {
         if (k.dead || state !== 'charge') return;
         const s = (performance.now() - start) / 1000;
-        power = 1 - Math.abs(((s * 0.75) % 2) - 1); keyAim();
+        power = 1 - Math.abs(((s * 0.75) % 2) - 1);
+        const sp = 300 + power * 650; aim = { vx: Math.sin(angle) * sp, vy: -Math.cos(angle) * sp };
         requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -4356,7 +4787,11 @@
       const stars = extraStarsFor(G.mistakes, G.count);
       const note = G.extra ? unlockNote(G.extra, G.lv, stars) : null;
       const gm = G.reward && GAMES.find(x => x.id === G.reward);
-      finish({ passed: true, stars, score: G.score, total: G.count, notes: note ? [note] : [],
+      // Bonusstjärnor i spelen: en extra jordgubbe för varannan stjärna
+      const extra = gm && G.bonus ? Math.ceil(G.bonus / 2) : 0;
+      if (extra) earnBerries(extra);
+      const notes = [...(note ? [note] : []), ...(extra ? [`⭐ ${G.bonus} bonusstjärnor gav ${extra} extra 🍓`] : [])];
+      finish({ passed: true, stars, score: G.score, total: G.count, notes,
         stats: `${G.score} rätt av ${G.count}${G.bestStreak > 2 ? ` · bästa svit ${G.bestStreak} i rad` : ''}${gm ? ` · ${gm.title}` : ''}` });
     }, right ? 1300 : 2400);
   }
