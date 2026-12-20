@@ -1119,16 +1119,14 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .gscene.catch { background: linear-gradient(#C9F0FF, #E9F9FF 82%, #9BE3A8 82%); }
 .gscene.throw { background: linear-gradient(#FFF1D6, #FFE2B3); }
 .g-actor { z-index: 3; width: 70px; height: 70px; display: grid; place-items: end center; }
-.g-actor .pet { --s: 1.1 !important; animation: none; }
 .tb-plutt.big { transform: scale(2); margin-bottom: 14px; }
 .g-hint { margin: 10px 0 0; text-align: center; font-weight: 800; font-size: 0.92rem; color: var(--ink-soft); }
 .g-path { width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: visible; }
 .g-path path { fill: none; stroke: #fff; stroke-width: 4; stroke-dasharray: 2 9; stroke-linecap: round; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25)); }
 .g-path circle { fill: none; stroke: var(--coral); stroke-width: 4; opacity: 0; }
-.g-target.fall.waiting { animation: dangle 0.9s ease-in-out infinite; }
 @keyframes dangle { 0%, 100% { rotate: -6deg; } 50% { rotate: 6deg; } }
 .pyr { width: 84px; height: 104px; z-index: 1; }
-.pyr .mini-can { position: absolute; width: 36px; height: 38px; border-radius: 6px 6px 8px 8px; background: linear-gradient(90deg, #E23D3D, #FF7A7A 45%, #B92B2B); box-shadow: inset 0 4px 0 rgba(255,255,255,0.35), inset 0 -4px 0 rgba(0,0,0,0.2); }
+.mini-can { position: absolute; width: 36px; height: 38px; border-radius: 6px 6px 8px 8px; background: linear-gradient(90deg, #E23D3D, #FF7A7A 45%, #B92B2B); box-shadow: inset 0 4px 0 rgba(255,255,255,0.35), inset 0 -4px 0 rgba(0,0,0,0.2); }
 .pyr .g-tag { position: absolute; left: 50%; top: -6px; translate: -50% -50%; min-width: 44px; padding: 2px 10px; border-radius: 12px; background: var(--card); font-family: var(--display); font-weight: 800; font-size: 1.5rem; text-align: center; box-shadow: 0 3px 0 rgba(0,0,0,0.12); }
 .pyr.wrong { filter: grayscale(0.7); }
 .pyr.wobble { animation: wobble 0.5s ease 2; }
@@ -1141,7 +1139,6 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .g-target.cloud::before, .g-target.cloud::after { content: ""; position: absolute; background: #fff; border-radius: 50%; z-index: -1; }
 .g-target.cloud::before { width: 40px; height: 40px; top: -18px; left: 10px; }
 .g-target.cloud::after { width: 32px; height: 32px; top: -10px; right: 10px; }
-.sling { left: 22px !important; top: auto !important; bottom: 34px; width: 46px; height: 60px; border: 6px solid #8B5A2B; border-top: 0; border-radius: 0 0 24px 24px; }
 .g-power { left: 14px !important; top: 12px !important; width: 120px; height: 12px; background: rgba(255,255,255,0.7); border-radius: 999px; overflow: hidden; }
 .g-power i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--leaf), var(--sun), var(--coral)); }
 .g-target.fall { width: 52px; height: 52px; border-radius: 50%; background: var(--card); box-shadow: 0 4px 0 rgba(0,0,0,0.12), inset 0 0 0 3px var(--sun); font-size: 1.5rem; }
@@ -1149,7 +1146,6 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .g-target.can { width: 60px; height: 80px; border-radius: 10px 10px 14px 14px; background: linear-gradient(90deg, #E23D3D, #FF7A7A 45%, #B92B2B); color: #fff; box-shadow: inset 0 6px 0 rgba(255,255,255,0.35), inset 0 -6px 0 rgba(0,0,0,0.2); }
 .shelf { left: 4% !important; width: 92%; height: 12px; border-radius: 6px; background: #A0522D; }
 .g-ball { width: 40px; height: 40px; font-size: 2.3rem; line-height: 40px; text-align: center; z-index: 3; }
-.g-aim { height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--coral) 0 8px, transparent 8px 14px); transform-origin: 0 50%; opacity: 0; z-index: 2; }
 .g-target.right.pop { animation: gpop 0.5s ease forwards; }
 @keyframes gpop { 50% { scale: 1.3; } 100% { scale: 0; opacity: 0; } }
 .g-target.right.hit { animation: canfall 0.7s ease-in forwards; }
@@ -1157,7 +1153,6 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .g-target.wrong { filter: grayscale(0.7); }
 .g-target.correct-was { box-shadow: 0 0 0 5px var(--sun), 0 6px 0 rgba(0,0,0,0.08); }
 .jr-game { display: block; color: var(--grape) !important; font-weight: 800; }
-@media (max-width: 380px) { .g-target.cloud { width: 92px; } .g-target.can { width: 60px; } .g-target.plat { width: 78px; } }
 
 /* Plutts önskan på Hem: Plutt, en pratbubbla och godsaken som väntar */
 .homewish { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
@@ -1201,3 +1196,82 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .flipnote p { margin: 0 0 8px; line-height: 1.4; }
 .flipnote b { display: block; font-family: var(--display); }
 .flipnote .tgrid { max-width: 260px; }
+
+/* ================= Spelen: grafik och Plutt ================= */
+.gscene { container-type: inline-size; }
+.gscene.fly, .gscene.catch { background: linear-gradient(#6EC6FF, #BDE8FF 60%, #E6F7FF); }
+/* Sol, kullar, gräs och moln som driver förbi */
+.g-sun { left: auto !important; right: 18px; top: 16px !important; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #FFF6C2, #FFD84D 55%, #FFB703); box-shadow: 0 0 0 10px rgba(255, 216, 77, 0.25), 0 0 40px 10px rgba(255, 216, 77, 0.45); animation: sunpulse 4s ease-in-out infinite; }
+@keyframes sunpulse { 50% { box-shadow: 0 0 0 14px rgba(255, 216, 77, 0.18), 0 0 50px 14px rgba(255, 216, 77, 0.4); } }
+.g-hill { top: auto !important; border-radius: 50%; }
+.g-hill.h1 { left: -20% !important; bottom: -70px; width: 80%; height: 150px; background: radial-gradient(ellipse at 50% 30%, #8FE0A0, #5CC27A); }
+.g-hill.h2 { left: 45% !important; bottom: -80px; width: 80%; height: 170px; background: radial-gradient(ellipse at 40% 30%, #A6EBB2, #6FD08A); }
+.g-grass { top: auto !important; bottom: 0; width: 100%; height: 30px; background: linear-gradient(#4CC46C, #36A857); box-shadow: inset 0 4px 0 #6EDC86; }
+.g-grass::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; height: 8px; background: radial-gradient(circle at 6px 8px, #4CC46C 6px, transparent 6.5px) 0 0 / 12px 8px repeat-x; }
+.g-drift { width: 70px; height: 22px; border-radius: 20px; background: rgba(255,255,255,0.75); animation: drift 34s linear infinite; }
+.g-drift::before { content: ""; position: absolute; left: 14px; top: -12px; width: 30px; height: 30px; border-radius: 50%; background: inherit; }
+.g-drift.d1 { top: 30px !important; }
+.g-drift.d2 { top: 150px !important; scale: 0.7; opacity: 0.8; animation-duration: 48s; animation-delay: -24s; }
+@keyframes drift { from { transform: translateX(-90px); } to { transform: translateX(calc(100cqw + 20px)); } }
+
+/* Plutt i spelen: kropp, skugga, blinkande ögon, blick och humör */
+.g-actor { z-index: 4; width: 70px; height: 70px; pointer-events: none; }
+.g-body { position: absolute; inset: 0; display: grid; place-items: end center; transform-origin: 50% 80%; }
+.g-body .pet { --s: 1.1 !important; animation: none; }
+.g-shadow { position: absolute; left: 15px; bottom: -5px; width: 40px; height: 10px; border-radius: 50%; background: rgba(20, 40, 60, 0.22); }
+.g-actor .pet .eye { animation: blink 4.2s infinite; transform-origin: 50% 50%; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
+.g-actor .pet .eye::after { transition: left 0.2s, top 0.2s; }
+.g-actor .pet.look-r .eye::after { left: 44%; }
+.g-actor .pet.look-l .eye::after { left: 8%; }
+.g-actor .pet .mouth { transition: all 0.15s; }
+/* Glad: ögonen blir små bågar och munnen ett stort leende */
+.pet.yay .eye { animation: none; background: none; height: 12%; border: calc(3px * var(--s)) solid var(--ink); border-bottom: 0; border-radius: 50% 50% 0 0; }
+.pet.yay .eye::after { display: none; }
+.pet.yay .mouth { left: 31%; width: 38%; height: 20%; border-radius: 0 0 40px 40px; background: #B0204A; box-shadow: inset 0 -4px 0 #FF7A9E; }
+/* Oj: rund liten mun och ögon som tittar upp */
+.pet.oh .mouth { left: 42%; width: 16%; height: 15%; border-radius: 50%; }
+.pet.oh .eye::after { top: 12%; }
+.g-puff { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: rgba(255, 255, 255, 0.95); z-index: 5; pointer-events: none; animation: gpuff 0.6s ease-out forwards; }
+.g-puff.star { background: none; width: 16px; height: 16px; }
+.g-puff.star::before { content: "★"; position: absolute; inset: 0; color: var(--sun); font-size: 18px; line-height: 16px; text-shadow: 0 1px 0 #E9A800; }
+.g-puff.trail { width: 10px; height: 10px; margin: -5px 0 0 -5px; background: rgba(255, 255, 255, 0.7); animation-duration: 0.35s; z-index: 2; }
+@keyframes gpuff { from { transform: translate(0, 0) scale(0.6); opacity: 1; } to { transform: translate(var(--dx, 0), var(--dy, 0)) scale(1.7); opacity: 0; } }
+
+/* Plutt flyger: slangbella, gummiband och moln */
+.g-sling { width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+.g-sling.front { z-index: 5; }
+.g-sling .wood { fill: none; stroke: #8B5A2B; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 2px 0 #5E3A17); }
+.g-sling .band { fill: none; stroke: #C2185B; stroke-width: 5; stroke-linecap: round; }
+.g-path circle.on { fill: rgba(255, 107, 61, 0.25); }
+.g-target.cloud { width: 80px; height: 50px; border-radius: 40px; background: linear-gradient(#fff, #EAF4FF); box-shadow: 0 6px 0 rgba(40, 90, 140, 0.12), inset 0 -5px 0 rgba(150, 190, 230, 0.35); z-index: 2; }
+.g-target.cloud::before, .g-target.cloud::after { background: #fff; }
+.g-target.cloud span { position: relative; z-index: 1; }
+.g-target.cloud.right { box-shadow: 0 0 0 5px var(--sun), 0 0 24px 6px rgba(255, 216, 77, 0.7); }
+.g-target.cloud.wrong { filter: grayscale(0.6) brightness(0.92); }
+
+/* Fånga talet: talen singlar ner i fallskärmar */
+.g-target.chute { width: 72px; height: 100px; border-radius: 0; background: none; box-shadow: none; display: block; z-index: 3; }
+.g-target.chute span { position: absolute; left: 10px; bottom: 0; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #fff, #FFF6D6 60%, #FFE08A); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.14), inset 0 0 0 3px var(--c, var(--sun)); font-size: 1.5rem; }
+.g-target.chute .canopy { position: absolute; left: 2px; top: 0; width: 68px; height: 34px; border-radius: 68px 68px 6px 6px; background: repeating-linear-gradient(90deg, var(--c, var(--coral)) 0 17px, #fff 17px 34px); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.12); transition: transform 0.3s, opacity 0.3s; }
+.g-target.chute .lines { position: absolute; left: 8px; top: 30px; width: 56px; height: 22px; border-left: 2px solid rgba(60, 60, 80, 0.5); border-right: 2px solid rgba(60, 60, 80, 0.5); clip-path: polygon(0 0, 100% 0, 70% 100%, 30% 100%); background: linear-gradient(90deg, transparent 49%, rgba(60, 60, 80, 0.5) 49% 51%, transparent 51%); transition: opacity 0.3s; }
+.g-target.chute.waiting .canopy { animation: canopy 1.1s ease-in-out infinite; }
+@keyframes canopy { 50% { transform: scaleX(1.06) scaleY(0.94); } }
+.g-target.chute.wrong .canopy, .g-target.chute.wrong .lines { opacity: 0; transform: translateY(-30px) rotate(30deg); }
+.g-target.chute.caught { transition: transform 0.25s ease-in, opacity 0.25s 0.1s; opacity: 0; }
+.g-target.chute.caught .canopy, .g-target.chute.caught .lines { opacity: 0; }
+.g-target.chute.correct-was span { box-shadow: 0 0 0 5px var(--sun), 0 4px 0 rgba(0, 0, 0, 0.14); }
+.catcher .basket { position: absolute; left: 50%; bottom: -6px; translate: -50% 0; font-size: 1.75rem; line-height: 1; z-index: 2; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.15)); }
+
+/* Kasta prick: tivolitält, vimplar, disk, hylla och burkar */
+.gscene.throw { background: linear-gradient(#FFF3DC, #FFE1AE); }
+.g-tent { width: 100%; height: 34px; background: repeating-linear-gradient(90deg, #E23D3D 0 26px, #FFF6EA 26px 52px); border-radius: 0 0 50% 50% / 0 0 14px 14px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.08); }
+.g-bunting { top: 30px !important; width: 100%; height: 18px; background: conic-gradient(from 150deg at 50% 100%, #FFC83D 0 60deg, transparent 0) 0 0 / 26px 18px repeat-x, conic-gradient(from 150deg at 50% 100%, #2F6BFF 0 60deg, transparent 0) 13px 0 / 26px 18px repeat-x; opacity: 0.9; }
+.shelf { height: 14px; border-radius: 4px; background: linear-gradient(#B86B33, #8B4E22); box-shadow: 0 6px 6px -2px rgba(80, 40, 10, 0.35), inset 0 3px 0 rgba(255, 255, 255, 0.2); z-index: 1; }
+.g-counter { top: auto !important; bottom: 0; width: 100%; height: 40px; background: repeating-linear-gradient(90deg, #C9864B 0 60px, #BB7A41 60px 120px); box-shadow: inset 0 6px 0 #E0A56B, 0 -2px 0 rgba(0, 0, 0, 0.1); }
+.mini-can { width: 36px; height: 38px; border-radius: 6px 6px 8px 8px; background: linear-gradient(90deg, #B92B2B, #FF7A7A 35%, #E23D3D 60%, #9E2020); box-shadow: inset 0 4px 0 rgba(255,255,255,0.35), inset 0 -4px 0 rgba(0,0,0,0.25); z-index: 2; }
+.mini-can::before { content: ""; position: absolute; left: 0; right: 0; top: 13px; height: 10px; background: linear-gradient(90deg, #E9E3D3, #FFFDF6 40%, #D9D2C0); }
+.mini-can::after { content: ""; position: absolute; left: 3px; right: 3px; top: -3px; height: 6px; border-radius: 50%; background: linear-gradient(#E8E8EE, #A9A9B5); }
+.g-ball { width: 40px; height: 40px; z-index: 6; }
+.g-ball i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.75), transparent 34%), conic-gradient(#FF5C5C 0 60deg, #fff 0 120deg, #2F6BFF 0 180deg, #fff 0 240deg, #FFC83D 0 300deg, #fff 0); box-shadow: inset -4px -5px 0 rgba(0, 0, 0, 0.12), 0 3px 4px rgba(0, 0, 0, 0.2); }
+@media (prefers-reduced-motion: reduce) { .g-drift, .g-sun { animation: none; } }

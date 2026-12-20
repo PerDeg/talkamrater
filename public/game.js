@@ -452,6 +452,7 @@
   /* ================= Ändringslogg ================= */
   // Det nyaste först. Höj APP_VERSION och lägg till en rad när något ändras i spelet.
   const CHANGELOG = [
+    ['1.23', '20 dec 2026', ['Spelen med Plutt har fått ny grafik och riktig fysik: sol, kullar och moln som driver förbi, ett tivoli i Kasta prick och talen singlar ner i små fallskärmar.', 'Plutt blinkar, tittar åt rätt håll, lutar sig när han springer, trycks ihop när han landar och blir glad eller ledsen.', 'Slangbellan har ett riktigt gummiband, och banan räknas med samma fysik som flygningen.', 'Burkarna rasar, studsar på golvet och tonar bort, och fel tal studsar av Plutts huvud.']],
     ['1.22', '26 nov 2026', ['Nytt räknesätt: gånger! Lär dig tabellerna 1 till 10 med pärlgrupper på en egen väg till expert, med Hoppängen, Klöverskogen, Spindelberget och Tabellprovet.', 'Öva genom att hoppa i tabellen (7, 14, ?, 28) och räkna ut hur många grupper som behövs.', 'Varje tabell har ett knep, till exempel att 9:an är 10:an minus en.', 'Tabellrutan tänds när du kan en tabell, och vändknepet visar hur mycket du redan kan: 3 · 7 är samma som 7 · 3!', 'Läraren kan välja en gångertabell som fokus.']],
     ['1.21', '9 okt 2026', ['Slangbellan visar en streckad bana så att man ser var Plutt landar, och den går att skjuta igen efter en miss.', 'I Fånga talet väntar talen en stund innan de börjar falla.', 'Kasta prick har små burkpyramider som rasar när man träffar rätt.', 'Instruktionen står under spelet i stället för inne i det.']],
     ['1.20', '9 okt 2026', ['Riktiga spel med Plutt: spänn slangbellan och flyg till rätt moln, flytta Plutt och fånga rätt tal, dra bollen bakåt och träffa rätt burk.', 'Låsta spel visar nivån och hur många stjärnor som är kvar.', 'Plutts önskan har ett eget kort på Hem.', 'I testläget är alla spel upplåsta.']],
@@ -692,7 +693,10 @@
     },
     sad() { [523, 494, 440].forEach((f, i) => tone(f, i * .18, .3, 'triangle', .1)); },
     // Visslande fall när Plutt ramlar
-    fall() { tone(900, 0, .7, 'sine', .14, 160); tone(140, .72, .18, 'triangle', .16, 80); }
+    fall() { tone(900, 0, .7, 'sine', .14, 160); tone(140, .72, .18, 'triangle', .16, 80); },
+    // Spelen: ett sus när något far iväg och ett klonk när burkar träffas
+    whoosh() { tone(260, 0, .28, 'sine', .07, 900); },
+    clank() { tone(1250, 0, .06, 'square', .05, 700); tone(640, .03, .16, 'triangle', .12, 260); }
   };
 
   /* ================= Röst ================= */
@@ -700,7 +704,7 @@
   // 1. Serverns röst (Piper). Färdiga ljudfiler som spelas som vanligt ljud.
   //    Fungerar på iPhone, i hemskärmsappen och även i ljudlöst läge.
   // 2. Annars telefonens egen talsyntes (Web Speech). Den är opålitlig på mobiler.
-  const speechText = text => String(text).replaceAll(MINUS, ' minus ').replace(/(\d)\s*-\s*(\d)/g, '$1 minus $2')
+  const speechText = text => String(text).replaceAll(MINUS, ' minus ').replaceAll(TIMES, ' gånger ').replace(/(\d)\s*-\s*(\d)/g, '$1 minus $2')
     .replaceAll('+', ' plus ').replaceAll('=', ' är ').replace(/[^\p{L}\p{N}\s!?,.'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
   const voiceState = { server: false, voices: [], last: '', error: '' };
   // Röstfigurer. Servern har två riktiga röster (lisa och nst). Plutt är Lisa
@@ -3804,14 +3808,15 @@
     const st = petStage(save.pet.xp);
     return st > 0 ? petHTML(st, 'mood-happy', petWear()) : '<span class="tb-plutt big"><i></i><i></i></span>';
   }
-  // Gemensamt för spelen: scenens storlek, en loop och lyssnare som städas bort efteråt
+  // Gemensamt för spelen: scenens storlek, en loop och lyssnare som städas bort efteråt.
+  // Loopen fortsätter efter svaret (state "over") så att studsar och burkar hinner landa.
   function gameKit(scene) {
     const kit = { w: scene.clientWidth, h: scene.clientHeight, off: [], raf: 0, dead: false };
     kit.on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); kit.off.push(() => el.removeEventListener(ev, fn, o)); };
     kit.loop = fn => {
       cancelAnimationFrame(kit.raf);
       let last = performance.now();
-      const step = now => { if (kit.dead) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; if (fn(dt) !== false) kit.raf = requestAnimationFrame(step); };
+      const step = now => { if (kit.dead) return; const dt = Math.min(0.033, (now - last) / 1000); last = now; if (fn(dt) !== false) kit.raf = requestAnimationFrame(step); };
       kit.raf = requestAnimationFrame(step);
     };
     kit.stop = () => { kit.dead = true; cancelAnimationFrame(kit.raf); kit.off.forEach(f => f()); kit.off = []; };
@@ -3821,61 +3826,199 @@
     return kit;
   }
   const isSpace = e => e.code === 'Space' || e.key === ' ';
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // Bakgrund som delas av spelen: sol, kullar, moln som driver förbi och gräs
+  const OUTDOORS = '<i class="g-sun"></i><i class="g-drift d1"></i><i class="g-drift d2"></i><i class="g-hill h1"></i><i class="g-hill h2"></i><i class="g-grass"></i>';
+
+  // Plutt i spelen: en fjädrande kropp som trycks ihop när han landar och sträcks när han
+  // flyger, lutar sig när han springer, blinkar, tittar åt rätt håll och blir glad eller ledsen.
+  // x och y är var fötterna står.
+  function pluttRig(scene) {
+    const el = document.createElement('div');
+    el.className = 'g-actor';
+    el.innerHTML = `<i class="g-shadow"></i><div class="g-body">${petInScene()}</div>`;
+    scene.appendChild(el);
+    const body = $('.g-body', el), shadow = $('.g-shadow', el), pet = body.firstElementChild;
+    const r = { el, x: 0, y: 0, vx: 0, vy: 0, ground: null, rot: 0, lean: 0, sq: 1, sqv: 0, shake: 0, t: Math.random() * 9 };
+    r.squash = a => { r.sqv -= a; }; // a > 0 trycker ihop, a < 0 sträcker ut
+    r.mood = (m, ms = 1100) => {
+      pet.classList.remove('yay', 'oh');
+      clearTimeout(r.mt);
+      if (m) { pet.classList.add(m); r.mt = setTimeout(() => pet.classList.remove(m), ms); }
+      if (m === 'oh') r.shake = 0.5;
+    };
+    r.look = dir => { pet.classList.toggle('look-l', dir < 0); pet.classList.toggle('look-r', dir > 0); };
+    // Hopp: uppåt med fart vy, sedan faller han tillbaka till marken (ground)
+    r.hop = (vy = -380) => { if (r.ground != null && r.y >= r.ground - 1) { r.vy = vy; r.squash(-2.2); } };
+    r.physics = (dt, g = 1500) => {
+      if (r.ground == null) return;
+      if (r.y < r.ground || r.vy < 0) {
+        r.vy += g * dt; r.y += r.vy * dt;
+        if (r.y >= r.ground) { if (r.vy > 160) r.squash(Math.min(4, r.vy / 140)); r.y = r.ground; r.vy = 0; }
+      }
+    };
+    r.update = dt => {
+      r.t += dt;
+      // Fjädern: sq strävar mot 1 plus en lugn andning, och dämpas
+      const rest = 1 + Math.sin(r.t * 3.2) * 0.025;
+      r.sqv += ((rest - r.sq) * 300 - r.sqv * 13) * dt;
+      r.sq = clamp(r.sq + r.sqv * dt, 0.62, 1.4);
+      if (r.shake > 0) r.shake -= dt;
+      const wob = r.shake > 0 ? Math.sin(r.t * 38) * 9 * (r.shake / 0.5) : 0;
+      el.style.transform = `translate(${(r.x - 35).toFixed(1)}px, ${(r.y - 70).toFixed(1)}px)`;
+      body.style.transform = `rotate(${(r.rot + r.lean + wob).toFixed(1)}deg) scale(${(1 / r.sq).toFixed(3)}, ${r.sq.toFixed(3)})`;
+      if (r.ground != null) {
+        const up = Math.max(0, r.ground - r.y), s = Math.max(0.25, 1 - up / 200);
+        shadow.style.transform = `translateY(${up.toFixed(1)}px) scale(${s.toFixed(2)})`;
+        shadow.style.opacity = (s * 0.9).toFixed(2);
+      } else shadow.style.opacity = 0;
+    };
+    return r;
+  }
+  // Små moln av damm (eller stjärnor) som puffar ut från en punkt
+  function puff(scene, x, y, n = 5, kind = '') {
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('i');
+      p.className = 'g-puff ' + kind;
+      const a = (n > 1 ? i / (n - 1) - 0.5 : 0) * 2.6 + (Math.random() - 0.5) * 0.4, d = 16 + Math.random() * 16;
+      p.style.left = x + 'px'; p.style.top = y + 'px';
+      p.style.setProperty('--dx', (Math.sin(a) * d).toFixed(1) + 'px');
+      p.style.setProperty('--dy', (-Math.abs(Math.cos(a)) * d * (kind === 'star' ? 1.4 : 0.6)).toFixed(1) + 'px');
+      scene.appendChild(p);
+      setTimeout(() => p.remove(), 700);
+    }
+  }
 
   // ☁️ Plutt flyger: håll in (mellanslag eller fingret) för att spänna gummibandet, släpp för att flyga.
-  // En streckad bana visar hela tiden var Plutt kommer att landa.
+  // Riktig kastfysik med tyngdkraft. Den streckade banan räknas fram med samma fysik,
+  // så den visar exakt var Plutt landar.
   function playFly(scene, task, done) {
-    const k = gameKit(scene);
-    scene.innerHTML = `<svg class="g-path" viewBox="0 0 ${k.w} ${k.h}" aria-hidden="true"><path d=""/><circle r="9"/></svg>
-      <div class="sling"></div><div class="g-actor">${petInScene()}</div>
+    const k = gameKit(scene), W = k.w, H = k.h, groundY = H - 30, G_ = 1650;
+    // Slangbellan: två käppar och ett gummiband
+    const P1 = [44, groundY - 66], P2 = [92, groundY - 66], rest = [68, groundY - 46];
+    scene.innerHTML = `${OUTDOORS}
+      <svg class="g-path" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d=""/><circle r="10"/></svg>
+      <svg class="g-sling" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+        <path class="wood" d="M${rest[0]},${groundY + 4} L${rest[0]},${groundY - 30} L${P1[0]},${P1[1]} M${rest[0]},${groundY - 30} L${P2[0]},${P2[1]}"/>
+        <path class="band back" d=""/></svg>
       ${task.opts.map(v => `<div class="g-target cloud" data-v="${v}"><span>${v}</span></div>`).join('')}
       <div class="g-power" aria-hidden="true"><i></i></div>`;
+    const rig = pluttRig(scene);
+    scene.insertAdjacentHTML('beforeend', `<svg class="g-sling front" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="band" d=""/></svg>`);
     k.hint('Håll in <b>mellanslag</b> eller <b>fingret</b>. Den streckade banan visar var Plutt landar. Släpp när den pekar på rätt moln!');
-    const actor = $('.g-actor', scene), bar = $('.g-power i', scene), path = $('.g-path path', scene), mark = $('.g-path circle', scene);
-    const clouds = $$('.cloud', scene), cx = [0.37, 0.63, 0.88].map(f => f * k.w), cy = [78, 104, 78];
-    clouds.forEach((c, i) => k.at(c, cx[i] - 40, cy[i] - 26));
-    const sx = 30, sy = k.h - 96, S = [sx + 35, sy + 35], ey = 84;
-    const landX = p => S[0] + p * (k.w - S[0] - 10);
-    const pos = (p, f) => { const ex = landX(p); return [S[0] + (ex - S[0]) * f, S[1] + (ey - S[1]) * f - 150 * 4 * f * (1 - f)]; };
-    let state = 'ready', t = 0, power = 0, ft = 0, waitUntil = 0;
+    const bar = $('.g-power i', scene), path = $('.g-path path', scene), mark = $('.g-path circle', scene);
+    const bands = $$('.g-sling .band', scene);
+    const clouds = $$('.cloud', scene).map((el, i) => ({ el, v: +el.dataset.v, x: [0.4, 0.66, 0.9][i] * W, y: [86, 112, 86][i], dy: 0, dv: 0 }));
+    // Generöst: landar fötterna någonstans ovanpå molnet räknas det
+    const half = 50;
+    const topOf = c => c.y + c.dy - 20; // där fötterna landar på molnet
+    let state = 'ready', t = 0, power = 0, waitUntil = 0, landed = null, held = false;
+    let pocket = [...rest], pv = [0, 0]; // gummibandets mitt och dess fart (fjäder när det släpps)
+    // Lagom högt kast så att Plutt stannar i bild, och längre ju mer kraft
+    const launchV = p => [30 + p * 430, -(790 + 50 * p)];
+    // Följ en bana tills den landar på ett moln, på marken eller åker ut ur bild
+    const simulate = (x, y, vx, vy, out) => {
+      const dt = 1 / 60;
+      for (let i = 0; i < 240; i++) {
+        const py = y; vy += G_ * dt; x += vx * dt; y += vy * dt;
+        if (out) out.push(x, y);
+        if (vy > 0) for (const c of clouds) { const top = c.y - 20; if (py < top && y >= top && Math.abs(x - c.x) < half) return { cloud: c, x, y: top }; }
+        if (y >= groundY) return { ground: true, x, y: groundY };
+        if (x > W + 40) return { out: true, x, y };
+      }
+      return { out: true, x, y };
+    };
     const drawPath = () => {
       if (power < 0.02) { path.setAttribute('d', ''); mark.style.opacity = 0; return; }
-      const pts = []; for (let f = 0; f <= 1.0001; f += 0.05) pts.push(pos(power, f).map(v => v.toFixed(1)).join(','));
-      path.setAttribute('d', 'M' + pts.join(' L'));
-      const [mx, my] = pos(power, 1); mark.setAttribute('cx', mx); mark.setAttribute('cy', my); mark.style.opacity = 1;
+      // Banan räknas för fötterna men ritas genom Plutts mage
+      const pts = [], [vx, vy] = launchV(power), end = simulate(rig.x, rig.y, vx, vy, pts);
+      let d = `M${rig.x.toFixed(1)},${(rig.y - 18).toFixed(1)}`;
+      for (let i = 0; i < pts.length; i += 4) d += ` L${pts[i].toFixed(1)},${(pts[i + 1] - 18).toFixed(1)}`;
+      path.setAttribute('d', d);
+      mark.setAttribute('cx', end.x.toFixed(1)); mark.setAttribute('cy', (end.y - 6).toFixed(1));
+      mark.style.opacity = end.out ? 0 : 1;
+      mark.classList.toggle('on', !!end.cloud);
     };
-    const reset = () => { state = 'ready'; power = 0; ft = 0; bar.style.width = '0%'; drawPath(); k.at(actor, sx, sy); };
-    reset();
-    // En enda loop som sköter laddning, flygning och nytt försök
+    const drawBand = () => {
+      const d1 = `M${P1[0]},${P1[1]} Q${pocket[0] - 8},${pocket[1] + 6} ${pocket[0]},${pocket[1]}`;
+      const d2 = `M${pocket[0]},${pocket[1]} Q${pocket[0] + 8},${pocket[1] + 6} ${P2[0]},${P2[1]}`;
+      bands[0].setAttribute('d', d1); bands[1].setAttribute('d', d2);
+    };
+    const reset = () => {
+      state = 'ready'; power = 0; bar.style.width = '0%';
+      rig.ground = groundY; rig.x = rest[0]; rig.y = rest[1] + 14; rig.rot = 0; rig.vx = rig.vy = 0;
+      drawPath(); rig.look(1);
+    };
+    reset(); rig.y = -40; rig.vy = 0; state = 'drop'; // Plutt ramlar ner i slangbellan i början
     k.loop(dt => {
-      if (state === 'charge') {
-        t += dt;
+      t += dt;
+      clouds.forEach((c, i) => {
+        c.dv += (-c.dy * 120 - c.dv * 7) * dt; c.dy += c.dv * dt;
+        k.at(c.el, c.x - 40, c.y - 26 + c.dy + Math.sin(t * 1.4 + i * 2) * 2.5);
+      });
+      if (state === 'drop') {
+        rig.vy += G_ * dt; rig.y += rig.vy * dt;
+        if (rig.y >= rest[1] + 14) { rig.y = rest[1] + 14; rig.squash(2.5); state = 'ready'; if (held) charge(); }
+      } else if (state === 'charge') {
         power = 1 - Math.abs(((t * 0.6) % 2) - 1);
         bar.style.width = (power * 100) + '%';
-        k.at(actor, sx - power * 22, sy + power * 8);
+        rig.x = rest[0] - power * 24; rig.y = rest[1] + 14 + power * 10;
+        rig.sq += (1 - power * 0.18 - rig.sq) * 0.3; rig.sqv = 0; // tryckt mot bandet
         drawPath();
-      } else if (state === 'fly') {
-        ft = Math.min(1, ft + dt / 0.85);
-        const [x, y] = pos(power, ft);
-        k.at(actor, x - 35, y - 35, `rotate(${ft * 360}deg)`);
-        if (ft >= 1) {
-          const ex = landX(power);
-          const hit = clouds.find((c, i) => Math.abs(cx[i] - ex) < Math.min(46, (cx[1] - cx[0]) / 2));
-          if (hit) {
-            const right = +hit.dataset.v === task.ans;
-            hit.classList.add(right ? 'right' : 'wrong');
-            if (right) hit.classList.add('pop');
+      } else if (state === 'fly' || state === 'fall') {
+        const py = rig.y;
+        rig.vy += G_ * dt; rig.x += rig.vx * dt; rig.y += rig.vy * dt;
+        // Lutar sig i flygriktningen och sträcks ut av farten
+        rig.rot = clamp(Math.atan2(rig.vy, Math.max(80, rig.vx)) * 40, -40, 55);
+        if (state === 'fly' && rig.vy > 0) {
+          const c = clouds.find(c => py < topOf(c) && rig.y >= topOf(c) && Math.abs(rig.x - c.x) < half);
+          if (c) {
+            // Landar på molnet: molnet sjunker och fjädrar, Plutt trycks ihop
+            landed = c; c.dv += rig.vy * 0.25; rig.squash(Math.min(5, rig.vy / 110)); rig.rot = 0;
+            rig.y = topOf(c); rig.vx = 0; rig.vy = 0; state = 'over';
             path.setAttribute('d', ''); mark.style.opacity = 0;
-            k.stop(); done(right, hit); return false;
+            const right = c.v === task.ans;
+            c.el.classList.add(right ? 'right' : 'wrong');
+            if (right) { puff(scene, c.x, c.y - 10, 8, 'star'); rig.mood('yay', 2000); sfx.pop(); }
+            else { rig.mood('oh', 2000); }
+            done(right, c.el);
+            return true;
           }
-          k.hint(ex < cx[0] ? 'För kort! Håll lite längre och försök igen.' : 'För långt! Släpp lite tidigare och försök igen.');
-          state = 'wait'; waitUntil = performance.now() + 600;
         }
-      } else if (state === 'wait' && performance.now() > waitUntil) reset();
+        if (rig.y >= groundY && rig.vy > 0) {
+          // För kort: studsar på gräset och dammar
+          rig.y = groundY; puff(scene, rig.x, groundY - 4, 5);
+          if (state === 'fly') { state = 'fall'; rig.mood('oh', 1500); k.hint('För kort! Håll lite längre och försök igen.'); }
+          if (rig.vy > 160) { rig.squash(Math.min(4, rig.vy / 150)); rig.vy *= -0.35; rig.vx *= 0.55; sfx.tick(); }
+          else { rig.vy = 0; rig.vx = 0; rig.rot = 0; state = 'wait'; waitUntil = performance.now() + 700; }
+        }
+        if (rig.x > W + 50 && state !== 'wait') { state = 'wait'; waitUntil = performance.now() + 500; k.hint('För långt! Släpp lite tidigare och försök igen.'); }
+      } else if (state === 'over' && landed) {
+        // Glad: små skutt på molnet. Annars sitter han kvar och gungar med.
+        rig.y = topOf(landed) + (landed.v === task.ans ? -Math.abs(Math.sin(t * 7)) * 16 : 0);
+      } else if (state === 'wait' && performance.now() > waitUntil) {
+        reset(); rig.y = -40; state = 'drop';
+      }
+      // Gummibandet: följer Plutt när han spänner, fjädrar annars mot vila
+      if (state === 'charge' || state === 'ready') { pocket = [rig.x - 6, rig.y - 10]; pv = [0, 0]; }
+      else {
+        pv[0] += ((rest[0] - pocket[0]) * 420 - pv[0] * 9) * dt; pv[1] += ((rest[1] - pocket[1]) * 420 - pv[1] * 9) * dt;
+        pocket[0] += pv[0] * dt; pocket[1] += pv[1] * dt;
+      }
+      drawBand();
+      rig.update(dt);
       return true;
     });
-    const charge = () => { if (state !== 'ready') return; state = 'charge'; t = 0; sfx.tick(); };
-    const release = () => { if (state !== 'charge') return; state = 'fly'; ft = 0; path.setAttribute('d', ''); mark.style.opacity = 0; sfx.select(); };
+    // Håller man in medan Plutt är på väg tillbaka börjar laddningen när han landar
+    const charge = () => { held = true; if (state !== 'ready') return; state = 'charge'; t = 0; sfx.tick(); };
+    const release = () => {
+      held = false;
+      if (state !== 'charge') return;
+      [rig.vx, rig.vy] = launchV(power);
+      state = 'fly'; path.setAttribute('d', ''); mark.style.opacity = 0;
+      rig.squash(-3.5); sfx.whoosh();
+      pv = [(rest[0] - pocket[0]) * 14, (rest[1] - pocket[1]) * 14]; // bandet slår tillbaka
+    };
     k.on(document, 'keydown', e => { if (isSpace(e)) { e.preventDefault(); if (!e.repeat) charge(); } });
     k.on(document, 'keyup', e => { if (isSpace(e)) { e.preventDefault(); release(); } });
     k.on(scene, 'pointerdown', e => { e.preventDefault(); charge(); });
@@ -3883,46 +4026,89 @@
     k.on(window, 'pointercancel', release);
   }
 
-  // 🧺 Fånga talet: talen hänger först kvar en stund högst upp, sedan faller de.
-  // Flytta Plutt med pilarna eller fingret och fånga rätt tal.
+  // 🧺 Fånga talet: talen hänger i små fallskärmar högst upp en stund och singlar sedan ner.
+  // Flytta Plutt med pilarna eller fingret och fånga rätt tal i korgen.
   function playCatch(scene, task, done) {
-    const k = gameKit(scene);
-    scene.innerHTML = `<div class="g-actor catcher">${petInScene()}<span class="basket" aria-hidden="true">🧺</span></div>`;
-    k.hint('Flytta Plutt med <b>pilarna</b> eller <b>fingret</b> och fånga rätt tal!');
-    const actor = $('.catcher', scene), py = k.h - 84;
-    let px = k.w / 2, target = null, left = false, right = false, wrongs = 0;
-    const lanes = shuffle([0.17, 0.5, 0.83]);
+    const k = gameKit(scene), W = k.w, H = k.h, groundY = H - 26;
+    scene.innerHTML = OUTDOORS;
+    const rig = pluttRig(scene);
+    rig.el.classList.add('catcher');
+    rig.el.insertAdjacentHTML('beforeend', '<span class="basket" aria-hidden="true">🧺</span>');
+    rig.x = W / 2; rig.y = groundY; rig.ground = groundY;
+    k.hint('Flytta Plutt med <b>pilarna</b> eller <b>fingret</b> och fånga rätt tal i korgen!');
+    let target = null, left = false, right = false, wrongs = 0, state = 'play', t = 0;
+    const lanes = shuffle([0.17, 0.5, 0.83]), colors = shuffle(['#FF6B3D', '#2F6BFF', '#1FA866']);
     const items = task.opts.map((v, i) => {
       const el = document.createElement('div');
-      el.className = 'g-target fall'; el.dataset.v = v; el.innerHTML = `<span>${v}</span>`;
+      el.className = 'g-target fall chute waiting'; el.dataset.v = v;
+      el.style.setProperty('--c', colors[i]);
+      el.innerHTML = `<i class="canopy"></i><i class="lines"></i><span>${v}</span>`;
       scene.appendChild(el);
       // Varje tal väntar en stund (lite olika länge) innan det börjar falla
-      return { v, el, x: lanes[i] * k.w, y: 8, vy: 72 + Math.random() * 16, wait: 1.6 + i * 1.1, alive: true };
+      return { v, el, bx: lanes[i] * W, x: lanes[i] * W, y: 84, vx: 0, vy: 0, rot: 0, spin: 0, g: 150 + Math.random() * 40,
+        wait: 1.6 + i * 1.1, ph: Math.random() * 6, mode: 'chute' };
     });
-    const respawn = it => { it.x = (0.12 + Math.random() * 0.76) * k.w; it.y = 8; it.wait = 0.8; };
+    const respawn = it => {
+      it.bx = it.x = (0.12 + Math.random() * 0.76) * W; it.y = 84; it.vy = 0; it.wait = 0.8; it.mode = 'chute';
+      it.el.classList.add('waiting');
+    };
     k.loop(dt => {
-      if (left) px -= 300 * dt;
-      if (right) px += 300 * dt;
-      if (target != null) px += (target - px) * Math.min(1, dt * 12);
-      px = Math.max(30, Math.min(k.w - 30, px));
-      k.at(actor, px - 35, py);
+      t += dt;
+      // Plutt springer med acceleration och friktion och lutar sig åt det håll han springer
+      let ax;
+      if (state !== 'play') ax = -rig.vx * 10;
+      else if (left || right) ax = (right ? 2400 : 0) - (left ? 2400 : 0) - rig.vx * 6;
+      else if (target != null) ax = (target - rig.x) * 70 - rig.vx * 14;
+      else ax = -rig.vx * 9;
+      rig.vx += ax * dt; rig.x += rig.vx * dt;
+      if (rig.x < 32 || rig.x > W - 32) { rig.x = clamp(rig.x, 32, W - 32); rig.vx = 0; }
+      rig.lean = clamp(rig.vx * 0.035, -14, 14);
+      if (Math.abs(rig.vx) > 40) rig.look(Math.sign(rig.vx));
+      // Små skutt när han springer fort
+      if (state === 'play' && Math.abs(rig.vx) > 220 && rig.y >= rig.ground) rig.hop(-120);
+      rig.physics(dt);
+      rig.update(dt);
+      const basketY = rig.y - 30;
       for (const it of items) {
-        if (!it.alive) continue;
-        if (it.wait > 0) { it.wait -= dt; it.el.classList.toggle('waiting', true); k.at(it.el, it.x - 26, it.y); continue; }
-        it.el.classList.remove('waiting');
-        it.y += it.vy * dt;
-        k.at(it.el, it.x - 26, it.y);
-        if (it.y + 46 >= py + 18 && it.y < py + 40 && Math.abs(it.x - px) < 46) {
-          if (it.v === task.ans) {
-            it.alive = false; it.el.classList.add('right', 'pop');
-            k.stop(); done(wrongs === 0, it.el); return false;
-          }
-          it.alive = false; wrongs++;
-          it.el.classList.add('wrong', 'pop'); sfx.wrong();
-          talk(`Oj, det var ${it.v}. Fånga rätt tal!`, 'oops');
-          if (wrongs >= 2) { k.stop(); done(false, it.el); return false; }
+        if (it.mode === 'gone') continue;
+        if (it.mode === 'chute' && it.wait > 0) {
+          it.wait -= dt;
+          k.at(it.el, it.x - 36, it.y - 76, `rotate(${Math.sin(t * 2.4 + it.ph) * 6}deg)`);
+          continue;
         }
-        if (it.y > k.h) respawn(it);
+        if (it.mode === 'chute') {
+          it.el.classList.remove('waiting');
+          // Fallskärm: tyngdkraft minus luftmotstånd ger en lugn toppfart, och den singlar fram och tillbaka
+          it.vy += (it.g - it.vy * 1.9) * dt; it.y += it.vy * dt;
+          it.x = it.bx + Math.sin(t * 1.7 + it.ph) * 12;
+          it.rot = Math.cos(t * 1.7 + it.ph) * 9;
+          if (state === 'play' && it.y + 24 >= basketY && it.y < basketY + 22 && Math.abs(it.x - rig.x) < 42) {
+            if (it.v === task.ans) {
+              // Fångad! Talet åker ner i korgen och Plutt hoppar av glädje
+              it.mode = 'gone'; state = 'over';
+              it.el.classList.add('right', 'caught');
+              k.at(it.el, rig.x - 36, basketY - 60, 'scale(0.6)');
+              rig.hop(-420); rig.mood('yay', 2000); puff(scene, rig.x, basketY - 10, 7, 'star'); sfx.pop();
+              done(wrongs === 0, it.el);
+              continue;
+            }
+            // Fel tal: det studsar av Plutts huvud och flyger iväg
+            it.mode = 'bounce'; wrongs++;
+            it.vy = -320; it.vx = (it.x >= rig.x ? 1 : -1) * (140 + Math.random() * 80); it.spin = it.vx * 3;
+            it.el.classList.add('wrong'); rig.mood('oh'); rig.squash(2); sfx.wrong();
+            talk(`Oj, det var ${it.v}. Fånga rätt tal!`, 'oops');
+            if (wrongs >= 2) { state = 'over'; done(false, it.el); }
+          }
+          if (it.y + 24 >= groundY) {
+            // Missat: landar i gräset, puffar och kommer tillbaka högst upp
+            puff(scene, it.x, groundY - 4, 4);
+            respawn(it);
+          }
+        } else if (it.mode === 'bounce') {
+          it.vy += 1100 * dt; it.x += it.vx * dt; it.y += it.vy * dt; it.rot += it.spin * dt;
+          if (it.y > H + 80 || it.x < -80 || it.x > W + 80) { it.mode = 'gone'; it.el.style.opacity = 0; }
+        }
+        k.at(it.el, it.x - 36, it.y - 76, `rotate(${it.rot.toFixed(1)}deg)`);
       }
       return true;
     });
@@ -3937,71 +4123,117 @@
     k.on(scene, 'pointermove', follow);
   }
 
-  // 🎯 Kasta prick: en burkpyramid för varje tal. Dra bollen bakåt, sikta och släpp
-  // (eller pilarna och mellanslag). Träffar man rätt rasar hela pyramiden.
+  // 🎯 Kasta prick: en burkpyramid för varje tal på tivolit. Dra bollen bakåt, sikta och släpp
+  // (eller pilarna och mellanslag). Bollen far iväg med tyngdkraft och blir mindre ju längre
+  // bort den kommer. Träffar man rätt rasar pyramiden och burkarna studsar på golvet.
   function playThrow(scene, task, done) {
-    const k = gameKit(scene);
-    const px = [0.2, 0.5, 0.8].map(f => f * k.w), base = 140; // underkant för pyramidernas nedersta rad
+    const k = gameKit(scene), W = k.w, H = k.h;
+    const px = [0.2, 0.5, 0.8].map(f => f * W), base = 150; // underkant för pyramidernas nedersta rad
+    const floor = H - 40, GB = 900;
     const can = (x, y) => `<i class="mini-can" style="left:${x}px;top:${y}px"></i>`;
-    scene.innerHTML = `<div class="shelf" style="top:${base}px"></div>
+    scene.innerHTML = `<i class="g-tent"></i><i class="g-bunting"></i><div class="shelf" style="top:${base}px"></div>
       ${task.opts.map((v, i) => `<div class="pyr" data-v="${v}" style="left:${px[i] - 42}px;top:${base - 104}px">
         <span class="g-tag">${v}</span>${can(4, 66)}${can(44, 66)}${can(24, 28)}</div>`).join('')}
-      <div class="g-aim" aria-hidden="true"></div><span class="g-ball">⚽</span>`;
+      <i class="g-counter"></i>
+      <svg class="g-path" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d=""/><circle r="10"/></svg>
+      <span class="g-ball"><i></i></span>`;
+    const rig = pluttRig(scene);
+    rig.x = 44; rig.y = H - 14; rig.ground = H - 14; rig.look(1);
     k.hint('Dra bollen <b>bakåt</b>, sikta och släpp! (Eller <b>pilarna</b> och <b>mellanslag</b>.)');
-    const ball = $('.g-ball', scene), aim = $('.g-aim', scene), pyrs = $$('.pyr', scene);
-    const bx = k.w / 2, by = k.h - 50;
-    let state = 'ready', drag = null, angle = 0, power = 0, t = 0;
+    const ball = $('.g-ball', scene), path = $('.g-path path', scene), mark = $('.g-path circle', scene), pyrs = $$('.pyr', scene);
+    const bx = W / 2, by = H - 52;
+    let state = 'ready', drag = null, angle = 0, power = 0, t = 0, trailT = 0;
+    const b = { x: bx, y: by, vx: 0, vy: 0, spin: 0, s: 1 };
+    const flying = []; // burkar som rasar
+    // Bollen blir mindre ju längre bort (högre upp) den kommer
+    const depth = y => 1 - 0.45 * clamp((by - y) / (by - base + 40), 0, 1);
+    const drawBall = () => k.at(ball, b.x - 20, b.y - 20, `scale(${(depth(b.y) * b.s).toFixed(3)}) rotate(${b.spin.toFixed(0)}deg)`);
+    const hitIndex = (x, y) => px.findIndex(p => Math.abs(x - p) < 44 && y > base - 110 && y < base + 4);
+    // Siktet: bollens bana med samma fysik, fram till hyllan
     const showAim = (vx, vy) => {
-      const len = Math.min(140, Math.hypot(vx, vy) / 7), ang = Math.atan2(vy, vx);
-      aim.style.width = len + 'px'; aim.style.opacity = len > 8 ? 1 : 0;
-      aim.style.transform = `translate(${bx}px, ${by}px) rotate(${ang}rad)`;
+      if (Math.hypot(vx, vy) < 60) { path.setAttribute('d', ''); mark.style.opacity = 0; return; }
+      let x = bx, y = by, d = `M${x},${y}`;
+      const dt = 1 / 60;
+      for (let i = 0; i < 40; i++) {
+        vy += GB * dt; x += vx * dt; y += vy * dt;
+        d += ` L${x.toFixed(1)},${y.toFixed(1)}`;
+        if (hitIndex(x, y) >= 0 || y < base - 110 || x < 0 || x > W) break;
+      }
+      path.setAttribute('d', d);
+      mark.setAttribute('cx', x.toFixed(1)); mark.setAttribute('cy', y.toFixed(1));
+      mark.style.opacity = hitIndex(x, y) >= 0 ? 1 : 0;
+      mark.classList.add('on');
     };
-    const reset = msg => {
-      if (msg) k.hint(msg);
-      setTimeout(() => { if (k.dead) return; state = 'ready'; power = 0; k.at(ball, bx - 20, by - 20); aim.style.opacity = 0; }, 450);
-    };
-    k.at(ball, bx - 20, by - 20);
-    // Träff: burkarna flyger åt olika håll och det sprutar konfetti
-    const tumble = (pyr, x, y) => {
-      const r = scene.getBoundingClientRect();
-      burst(r.left + x, r.top + y, 46);
-      $$('.mini-can', pyr).forEach((c, i) => {
-        const dx = (i - 1) * 60 + (Math.random() * 40 - 20), dy = 140 + Math.random() * 60, rot = (Math.random() < 0.5 ? -1 : 1) * (200 + Math.random() * 240);
-        c.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: `translate(${dx * 0.5}px, -40px) rotate(${rot * 0.4}deg)`, offset: 0.35 },
-          { transform: `translate(${dx}px, ${dy}px) rotate(${rot}deg)`, opacity: 0 }], { duration: 900, easing: 'ease-in', fill: 'forwards' });
+    const hideAim = () => { path.setAttribute('d', ''); mark.style.opacity = 0; };
+    const resetBall = () => { b.x = bx; b.y = by; b.vx = b.vy = 0; b.spin = 0; b.s = 1; ball.style.opacity = 1; };
+    resetBall();
+    // Träff: varje burk får egen fart och snurr, faller, studsar på golvet och tonar bort
+    const tumble = (pyr, hx) => {
+      const pr = pyr.getBoundingClientRect(), sr = scene.getBoundingClientRect();
+      $$('.mini-can', pyr).forEach(c => {
+        const cr = c.getBoundingClientRect();
+        const x = cr.left - sr.left, y = cr.top - sr.top;
+        scene.appendChild(c); c.style.left = '0px'; c.style.top = '0px';
+        flying.push({ el: c, x, y, vx: (x + 18 - hx) * 5 + b.vx * 0.25 + (Math.random() - 0.5) * 80, vy: -(260 + Math.random() * 180),
+          rot: 0, av: (Math.random() - 0.5) * 900, life: 0 });
       });
       $('.g-tag', pyr).classList.add('pop');
-      sfx.streak && sfx.streak();
+      const [cx, cy] = [pr.left + pr.width / 2, pr.top + pr.height / 2];
+      burst(cx, cy, 46);
+      sfx.clank(); setTimeout(() => sfx.streak(), 160);
     };
-    const throwIt = (vx, vy) => {
-      state = 'fly'; aim.style.opacity = 0; sfx.select();
-      let x = bx, y = by;
-      k.loop(dt => {
-        vy += 900 * dt; x += vx * dt; y += vy * dt;
-        k.at(ball, x - 20, y - 20, `rotate(${x * 2}deg)`);
-        const i = px.findIndex(p => Math.abs(x - p) < 44 && y > base - 110 && y < base + 4);
-        if (i >= 0) {
-          const pyr = pyrs[i], right = +pyr.dataset.v === task.ans;
-          if (right) { pyr.classList.add('right'); tumble(pyr, x, y); }
-          else { pyr.classList.add('wrong', 'wobble'); }
-          ball.style.opacity = 0;
-          k.stop(); done(right, pyr); return false;
+    k.loop(dt => {
+      t += dt;
+      rig.physics(dt); rig.update(dt);
+      // Burkarna: tyngdkraft, studs mot golvet och friktion
+      for (const f of flying) {
+        f.life += dt; f.vy += 1300 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.av * dt;
+        if (f.y + 38 > floor && f.vy > 0) { f.y = floor - 38; f.vy *= -0.38; f.vx *= 0.7; f.av *= 0.6; if (Math.abs(f.vy) > 80) sfx.tick(); }
+        f.el.style.transform = `translate(${f.x.toFixed(1)}px, ${f.y.toFixed(1)}px) rotate(${f.rot.toFixed(0)}deg)`;
+        f.el.style.opacity = clamp(2 - f.life, 0, 1);
+      }
+      if (state === 'fly' || state === 'after') {
+        b.vy += GB * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.spin += b.vx * dt * 2.2;
+        trailT += dt;
+        if (state === 'fly' && trailT > 0.03) { trailT = 0; puff(scene, b.x, b.y, 1, 'trail'); }
+        if (state === 'fly') {
+          const i = hitIndex(b.x, b.y);
+          if (i >= 0) {
+            const pyr = pyrs[i], right = +pyr.dataset.v === task.ans;
+            if (right) {
+              pyr.classList.add('right'); tumble(pyr, b.x);
+              b.vx *= 0.25; b.vy = 120; rig.hop(-460); rig.mood('yay', 2000);
+            } else {
+              // Studsar mot fel pyramid: burkarna gungar och bollen far tillbaka
+              pyr.classList.add('wrong', 'wobble'); sfx.clank();
+              b.vx *= -0.4; b.vy = Math.abs(b.vy) * 0.3 + 160; rig.mood('oh', 1800);
+            }
+            state = 'after'; done(right, pyr);
+          } else if (b.x < -30 || b.x > W + 30 || b.y > H + 30 || b.y < -120) {
+            state = 'wait'; ball.style.opacity = 0; rig.mood('oh');
+            k.hint('Miss! Försök igen.');
+            setTimeout(() => { if (k.dead) return; resetBall(); drawBall(); state = 'ready'; }, 500);
+          }
         }
-        if (x < -30 || x > k.w + 30 || y > k.h + 30 || y < -120) { reset('Miss! Försök igen.'); return false; }
-        return true;
-      });
-    };
+        if (state === 'after' && b.y > floor - 10 && b.vy > 0) { b.y = floor - 10; b.vy *= -0.45; b.vx *= 0.7; }
+        drawBall();
+      }
+      return true;
+    });
+    drawBall();
+    const throwIt = (vx, vy) => { state = 'fly'; hideAim(); b.x = bx; b.y = by; b.vx = vx; b.vy = vy; b.s = 1; sfx.whoosh(); rig.look(Math.sign(vx) || 1); };
     k.on(scene, 'pointerdown', e => { if (state !== 'ready') return; e.preventDefault(); drag = { x: e.clientX, y: e.clientY }; scene.setPointerCapture?.(e.pointerId); });
     k.on(scene, 'pointermove', e => {
       if (!drag || state !== 'ready') return;
       const dx = drag.x - e.clientX, dy = drag.y - e.clientY;
-      k.at(ball, bx - 20 - dx * 0.25, by - 20 - dy * 0.25);
+      // Bollen dras bakåt som i ett gummiband och trycks ihop lite
+      b.x = bx - dx * 0.25; b.y = by - dy * 0.25; b.s = 1 - Math.min(0.15, Math.hypot(dx, dy) / 900); drawBall();
       showAim(dx * 6, dy * 6);
     });
     k.on(scene, 'pointerup', e => {
       if (!drag || state !== 'ready') return;
       const dx = drag.x - e.clientX, dy = drag.y - e.clientY; drag = null;
-      if (Math.hypot(dx, dy) < 15) { k.at(ball, bx - 20, by - 20); aim.style.opacity = 0; return; }
+      if (Math.hypot(dx, dy) < 15) { resetBall(); drawBall(); hideAim(); return; }
       let vx = dx * 6, vy = dy * 6;
       const sp = Math.hypot(vx, vy), max = 1050;
       if (sp > max) { vx *= max / sp; vy *= max / sp; }
@@ -4012,7 +4244,7 @@
       if (state !== 'ready' && state !== 'charge') return;
       if (e.key === 'ArrowLeft') { angle = Math.max(-0.9, angle - 0.08); keyAim(); e.preventDefault(); }
       if (e.key === 'ArrowRight') { angle = Math.min(0.9, angle + 0.08); keyAim(); e.preventDefault(); }
-      if (isSpace(e)) { e.preventDefault(); if (!e.repeat && state === 'ready') { state = 'charge'; t = 0; chargeLoop(); } }
+      if (isSpace(e)) { e.preventDefault(); if (!e.repeat && state === 'ready') { state = 'charge'; t = 0; chargeTick(); } }
     });
     k.on(document, 'keyup', e => {
       if (!isSpace(e) || state !== 'charge') return;
@@ -4020,7 +4252,17 @@
       const sp = 300 + power * 650;
       throwIt(Math.sin(angle) * sp, -Math.cos(angle) * sp);
     });
-    const chargeLoop = () => k.loop(dt => { if (state !== 'charge') return false; t += dt; power = 1 - Math.abs(((t * 0.75) % 2) - 1); keyAim(); return true; });
+    // Laddning med mellanslag körs med en egen timer så att huvudloopen får fortsätta
+    const chargeTick = () => {
+      const start = performance.now();
+      const step = () => {
+        if (k.dead || state !== 'charge') return;
+        const s = (performance.now() - start) / 1000;
+        power = 1 - Math.abs(((s * 0.75) % 2) - 1); keyAim();
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
   }
   const GAME_PLAY = { fly: playFly, catch: playCatch, throw: playThrow };
 
