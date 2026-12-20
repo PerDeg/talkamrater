@@ -452,6 +452,7 @@
   /* ================= Ändringslogg ================= */
   // Det nyaste först. Höj APP_VERSION och lägg till en rad när något ändras i spelet.
   const CHANGELOG = [
+    ['1.26', '20 dec 2026', ['Välj vad du vill träna i spelen med Plutt: plus, minus, dubblor, gånger eller blandat. Talen kommer från dem du har klarat, och annars från lätta tal att börja med.']],
     ['1.25', '20 dec 2026', ['Plutt flyger: nu når Plutt alltid molnet längst bort, även på stora skärmar och i motvind.', 'Den prickade banan syns lika tydligt på alla skärmar.']],
     ['1.24', '20 dec 2026', ['Spelen med Plutt är ritade på nytt: ett levande landskap med sol, berg, träd, blommor och fåglar, och ett tivolistånd med draperier, ljusslinga och sex burkar i varje pyramid.', 'Mer känsla: skakningar och slow motion vid träffar, konfetti, damm och regn från fel moln.', 'Roligare spel: senare i rundan rör sig molnen och det blåser, burkarna åker på ett rullband och talen faller fortare. Plocka bonusstjärnor och ballonger för extra jordgubbar.', 'I Fånga talet kan Plutt hoppa efter stjärnorna, och han blir yr när han får fel tal i huvudet.']],
     ['1.23', '20 dec 2026', ['Spelen med Plutt har fått ny grafik och riktig fysik: sol, kullar och moln som driver förbi, ett tivoli i Kasta prick och talen singlar ner i små fallskärmar.', 'Plutt blinkar, tittar åt rätt håll, lutar sig när han springer, trycks ihop när han landar och blir glad eller ledsen.', 'Slangbellan har ett riktigt gummiband, och banan räknas med samma fysik som flygningen.', 'Burkarna rasar, studsar på golvet och tonar bort, och fel tal studsar av Plutts huvud.']],
@@ -3797,10 +3798,16 @@
   ];
   // I testläget är alla spel upplåsta, så att de går att prova
   const gameOpen = gm => DEMO || tierFor(save.total) >= gm.tier;
-  function gamePool() {
+  // Spelen tränar det räknesätt man väljer på kortet (eller blandat). Talen kommer från
+  // dem man har klarat med minst ★★. Har man inte klarat några än blir det lätta tal att börja med.
+  const GAME_START = { plus: range(3, 10), minus: range(3, 10), dubbel: range(1, 5), ganger: [2, 5, 10] };
+  const gameWorld = () => (prefs.gameWorld === 'mix' || WORLDS[prefs.gameWorld] ? prefs.gameWorld : prefs.world);
+  function gamePool(gw = gameWorld()) {
+    const worlds = gw === 'mix' ? WORLD_IDS : [gw];
     const pool = [];
-    for (const w of WORLD_IDS) for (const n of WORLDS[w].levels) if (bestOf(w, n) >= 2) pool.push([w, n]);
-    return pool.length >= 3 ? pool : range(3, 10).map(n => ['plus', n]);
+    for (const w of worlds) for (const n of WORLDS[w].levels) if (bestOf(w, n) >= 2) pool.push([w, n]);
+    if (gw === 'mix') return pool.length >= 3 ? pool : range(3, 10).map(n => ['plus', n]);
+    return pool.length >= 2 ? pool : GAME_START[gw].map(n => [gw, n]);
   }
   function gameTask() {
     const [w, n] = pick(gamePool());
@@ -4728,10 +4735,11 @@
     const gm = GAMES.find(x => x.id === gid);
     if (!gm || !gameOpen(gm)) return;
     stopGame();
-    G = { game: 'quiz', kind: 'game', reward: gid, world: 'plus', level: 'g-' + gid, mode: gid, idx: 0, count: 10,
+    const gw = gameWorld();
+    G = { game: 'quiz', kind: 'game', reward: gid, world: gw === 'mix' ? 'plus' : gw, level: 'g-' + gid, mode: gid, idx: 0, count: 10,
       mistakes: 0, score: 0, streak: 0, bestStreak: 0, marks: [], make: gameTask, again: () => startGame(gid) };
     show('quiz');
-    $('#quizLabel').innerHTML = `${gm.icon} ${esc(gm.title)}`;
+    $('#quizLabel').innerHTML = `${gm.icon} ${esc(gm.title)} · ${gw === 'mix' ? '🔀 Blandat' : `${WORLD_ICON[gw]} ${esc(WORLDS[gw].tab)}`}`;
     $('#quizBack').textContent = '← Träna';
     $('#quizBack').onclick = () => setTab('train');
     $('#quiz').className = 'screen quiz-game game-' + gid;
@@ -4814,6 +4822,17 @@
     box.innerHTML = '';
     const allOpen = GAMES.every(gameOpen);
     $('#gamesSub').textContent = DEMO ? '🧪 Alla upplåsta i testläget' : allOpen ? '' : 'Låses upp när du når nya nivåer';
+    // Välj räknesätt för spelen: plus, minus, dubblor, gånger eller blandat
+    const gw = gameWorld(), chips = $('#gameWorlds');
+    chips.innerHTML = '';
+    for (const id of [...WORLD_IDS, 'mix']) {
+      const ch = document.createElement('button');
+      ch.className = 'chip';
+      ch.textContent = id === 'mix' ? '🔀 Blandat' : `${WORLD_ICON[id]} ${WORLDS[id].tab}`;
+      ch.setAttribute('aria-pressed', String(gw === id));
+      ch.addEventListener('click', () => { prefs.gameWorld = id; savePrefs(); sfx.select(); renderGamesCard(); });
+      chips.appendChild(ch);
+    }
     for (const gm of GAMES) {
       const open = gameOpen(gm);
       const [need, title] = TITLES[gm.tier], from = TITLES[gm.tier - 1] ? TITLES[gm.tier - 1][0] : 0;

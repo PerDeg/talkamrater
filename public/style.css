@@ -1283,3 +1283,8 @@ body.on-start .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); po
 .g-mark { width: 40px; height: 40px; pointer-events: none; opacity: 0; }
 .gscene.throw { height: 340px; background: #3F2257; }
 .gscene.fly, .gscene.catch { background: #A6DDFF; }
+
+/* Välj räknesätt för spelen */
+.game-worlds-label { margin: 2px 0 6px; font-weight: 800; color: var(--ink-soft); font-size: 0.92rem; }
+.chips.game-worlds { gap: 6px; margin-bottom: 12px; }
+.chips.game-worlds .chip { padding: 7px 11px; font-size: 0.92rem; }
