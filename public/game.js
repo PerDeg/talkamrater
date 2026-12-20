@@ -452,6 +452,7 @@
   /* ================= Ändringslogg ================= */
   // Det nyaste först. Höj APP_VERSION och lägg till en rad när något ändras i spelet.
   const CHANGELOG = [
+    ['1.25', '20 dec 2026', ['Plutt flyger: nu når Plutt alltid molnet längst bort, även på stora skärmar och i motvind.', 'Den prickade banan syns lika tydligt på alla skärmar.']],
     ['1.24', '20 dec 2026', ['Spelen med Plutt är ritade på nytt: ett levande landskap med sol, berg, träd, blommor och fåglar, och ett tivolistånd med draperier, ljusslinga och sex burkar i varje pyramid.', 'Mer känsla: skakningar och slow motion vid träffar, konfetti, damm och regn från fel moln.', 'Roligare spel: senare i rundan rör sig molnen och det blåser, burkarna åker på ett rullband och talen faller fortare. Plocka bonusstjärnor och ballonger för extra jordgubbar.', 'I Fånga talet kan Plutt hoppa efter stjärnorna, och han blir yr när han får fel tal i huvudet.']],
     ['1.23', '20 dec 2026', ['Spelen med Plutt har fått ny grafik och riktig fysik: sol, kullar och moln som driver förbi, ett tivoli i Kasta prick och talen singlar ner i små fallskärmar.', 'Plutt blinkar, tittar åt rätt håll, lutar sig när han springer, trycks ihop när han landar och blir glad eller ledsen.', 'Slangbellan har ett riktigt gummiband, och banan räknas med samma fysik som flygningen.', 'Burkarna rasar, studsar på golvet och tonar bort, och fel tal studsar av Plutts huvud.']],
     ['1.22', '26 nov 2026', ['Nytt räknesätt: gånger! Lär dig tabellerna 1 till 10 med pärlgrupper på en egen väg till expert, med Hoppängen, Klöverskogen, Spindelberget och Tabellprovet.', 'Öva genom att hoppa i tabellen (7, 14, ?, 28) och räkna ut hur många grupper som behövs.', 'Varje tabell har ett knep, till exempel att 9:an är 10:an minus en.', 'Tabellrutan tänds när du kan en tabell, och vändknepet visar hur mycket du redan kan: 3 · 7 är samma som 7 · 3!', 'Läraren kan välja en gångertabell som fokus.']],
@@ -4128,13 +4129,19 @@
     const half = 50;
     let state = 'drop', power = 0, chargeT = 0, waitUntil = 0, landed = null, held = false, rain = 0;
     let pocket = [...rest], pv = [0, 0], preview = null;
-    const launchV = p => [30 + p * 430, -(790 + 50 * p)];
+    // Fullt kast ska alltid nå förbi molnet längst bort, hur bred skärmen än är och även i
+    // motvind. Räkna ut hur fort Plutt måste flyga för att landa bakom det högsta molnet.
+    const VY = 800, VY_EXTRA = 70, x0 = rest[0] - 24, y0 = rest[1] + 24;
+    const vMax = VY + VY_EXTRA, topMin = Math.min(...clouds.map(c => c.y - move)) - 20;
+    const tDown = (vMax + Math.sqrt(Math.max(0, vMax * vMax - 2 * GRAV * (y0 - topMin)))) / GRAV;
+    const vxMax = (W + 30 - x0) / tDown + Math.max(0, -wind) * tDown / 2;
+    const launchV = p => [30 + p * (vxMax - 30), -(VY + VY_EXTRA * p)];
     // Följ en bana tills den landar på ett moln, på marken eller åker ut ur bild
     const simulate = (x, y, vx, vy, t0, pts) => {
       const dt = 1 / 60;
       for (let i = 0; i < 260; i++) {
         const py = y; vx += wind * dt; vy += GRAV * dt; x += vx * dt; y += vy * dt;
-        if (pts && i % 3 === 0) pts.push([x, y]);
+        if (pts) pts.push([x, y]);
         if (vy > 0) for (const c of clouds) { const tt = t0 + i * dt, top = cloudY(c, tt) - 20; if (py < top && y >= top && Math.abs(x - cloudX(c, tt)) < half) return { cloud: c, x, y: top }; }
         if (y >= groundY) return { x, y: groundY };
         if (x > W + 40 || x < -40) return { out: true, x, y };
@@ -4251,11 +4258,16 @@
       c.beginPath(); c.moveTo(P1[0], P1[1]); c.quadraticCurveTo(pocket[0] - 8, pocket[1] + 6, pocket[0], pocket[1]); c.stroke();
       // Banan: prickar som marscherar, och en ring där Plutt landar
       if (preview) {
-        const off = Math.floor(t * 14) % 2;
-        preview.pts.forEach(([x, y], i) => {
-          if ((i + off) % 2) return;
-          c.fillStyle = 'rgba(255,255,255,0.95)'; c.beginPath(); c.arc(x, y - 18, Math.max(1.8, 4 - i * 0.04), 0, TAU); c.fill();
-        });
+        // En prick var 16:e pixel längs banan (samma täthet på alla skärmar), och de marscherar framåt
+        const gap = 16, off = (t * 40) % gap;
+        let dist = 0, next = off, px0 = rig.x, py0 = rig.y, n = 0;
+        c.fillStyle = 'rgba(255,255,255,0.95)';
+        for (const [x, y] of preview.pts) {
+          dist += Math.hypot(x - px0, y - py0); px0 = x; py0 = y;
+          if (dist < next) continue;
+          next += gap; n++;
+          c.beginPath(); c.arc(x, y - 18, Math.max(1.8, 4 - n * 0.06), 0, TAU); c.fill();
+        }
         const e = preview.end;
         if (!e.out) {
           c.strokeStyle = e.cloud ? '#FF6B3D' : 'rgba(255,255,255,0.8)'; c.lineWidth = 3.5;
